@@ -12,7 +12,7 @@ function sAdd4(){const a=CR(1000,9999),b=CR(1000,9999);return sq(`${a} + ${b} =`
 function sSub4(){let a=CR(1000,9999),b=CR(1000,9999);if(b>a)[a,b]=[b,a];return sq(`${a} − ${b} =`,a-b);}
 /* kind: 0=덧셈 1=뺄셈 (세트 안에서 반반 섞어 배치). 없으면 무작위 */
 function sAddSub4(kind){return (kind===undefined?Math.random()<.5:kind===0)?sAdd4():sSub4();}
-function sMultiAdd(){const n=[0,0,0,0,0].map(()=>CR(10,99));return {text:n.join('+')+' =',answer:n.reduce((x,y)=>x+y,0),html:`<span class="sh-2l"><span>${n.slice(0,3).join('+')}</span><span>+${n.slice(3).join('+')} =</span></span>`};} // 두 줄 표시
+function sMultiAdd(){const n=[0,0,0,0,0].map(()=>CR(10,99));return {text:n.join('+')+' =',answer:n.reduce((x,y)=>x+y,0),html:multiAddHtml(n)};} // 두 줄 표시
 function sMul2x1(){const a=CR(11,99),b=CR(2,9);return sq(`${a} × ${b} =`,a*b);}
 function sMul3x1(){const a=CR(100,999),b=CR(2,9);return sq(`${a} × ${b} =`,a*b);}
 function sMul4x1(){const a=CR(1000,9999),b=CR(2,9);return sq(`${a} × ${b} =`,a*b);}
@@ -46,10 +46,12 @@ const gradeBySec=(secArr,count,elapsed)=>{const th=secArr.map(s=>s*count);return
 /* ---------- 메뉴 ---------- */
 function screenSheetMenu(){
   S.sh=S.sh||{count:20,type:'addsub2'};
-  const card=t=>{const bp=bestPerProblem(t.id);const st=(db().records[t.id]||[]).filter(r=>r.mode==='sheet');const sCount=st.filter(r=>r.grade==='S').length;
+  const rc=reviewCounts();
+  const card=t=>{const bp=bestPerProblem(t.id);const st=(db().records[t.id]||[]).filter(r=>r.mode==='sheet'&&!r.review);const sCount=st.filter(r=>r.grade==='S').length;
     return `<button class="btn ccard" data-id="${t.id}" style="border-left-color:${t.part===1?'var(--blue)':'var(--yellow)'};padding:12px 14px">
-      <div class="body"><div class="t">${t.name}</div><div class="d">${dec(t.ex)} · S ${dec((t.sec[0]*S.sh.count).toFixed(0))}초/${S.sh.count}문제${st.length?` · 세트 ${st.length}회${sCount?` (S ${sCount}회)`:''}`:''}${bp?` · 최고 ${dec(bp.toFixed(1))}초/문제`:''}</div></div>
+      <div class="body"><div class="t">${t.name}</div><div class="d">${dec(t.ex)} · S ${dec((t.sec[0]*S.sh.count).toFixed(0))}초/${S.sh.count}문제${st.length?` · 세트 ${st.length}회${sCount?` (S ${sCount}회)`:''}`:''}${bp?` · 최고 ${dec(bp.toFixed(1))}초/문제`:''}${rc[t.id]?` · <span style="color:var(--orange)">복습 ${rc[t.id]}</span>`:''}</div></div>
     </button>`;};
+  const rvTypes=SHEET_TYPES.filter(t=>rc[t.id]);
   app().innerHTML=`
     <button class="back" id="bk">‹ 홈</button>
     <h1>📝 답안지 연습</h1><div class="sub">책 세트 그대로 펜슬로 쓰고, 끝에 직접 채점</div>
@@ -57,24 +59,33 @@ function screenSheetMenu(){
       <div class="seg" id="seg">${[10,20].map(o=>`<button data-c="${o}" class="${o===S.sh.count?'on':''}">${o}문제</button>`).join('')}</div>
       <div class="hint">시작을 누르면 문제가 나타나고 시계가 돌아요(화면에는 안 보임). 마지막 문제 아래 "끝"을 펜으로 치면 멈추고 정답이 나타납니다. 틀린 칸만 톡 쳐서 표시하세요.</div>
     </div>
+    <div class="card"><div class="sec-title" style="margin-top:0">🔁 복습 · 패턴 보기</div>
+      ${rvTypes.length?`<div>${rvTypes.map(t=>`<button class="chip rvchip" data-rv="${t.id}">${t.name} <b>${rc[t.id]}</b></button>`).join('')}</div>
+      <div class="hint">틀렸거나 느렸던(S×${SLOW_K}) 문제가 유형별로 모여요. 눌러서 패턴별 집계를 보고 복습 세트를 만드세요.</div>`
+      :`<div class="muted">아직 모인 문제가 없어요. 세트를 풀면 틀리거나 느렸던 문제가 유형별로 쌓이고, 받아내림·올림·×7·8·9 같은 패턴별로 집계돼요.</div>
+      <div>${SHEET_TYPES.map(t=>`<button class="chip rvchip" data-rv="${t.id}" style="opacity:.7">${t.name}</button>`).join('')}</div>`}
+    </div>
     <div class="sec-title">PART 01 · 사칙연산</div>${SHEET_TYPES.filter(t=>t.part===1).map(card).join('')}
     <div class="sec-title">PART 02 · 분수·곱셈 비교 (답 칸에 &lt; 또는 &gt;)</div>${SHEET_TYPES.filter(t=>t.part===2).map(card).join('')}
   `;
   document.getElementById('bk').onclick=()=>go(screenHome);
   app().querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{S.sh.count=+b.dataset.c;screenSheetMenu();});
   app().querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>{S.sh.type=b.dataset.id;go(()=>screenSheet(b.dataset.id,S.sh.count));});
+  app().querySelectorAll('[data-rv]').forEach(b=>b.onclick=()=>go(()=>screenSheetReview(b.dataset.rv)));
 }
 
 /* ---------- 답안지 ---------- */
-function screenSheet(typeId,count){
-  const t=SHEET_TYPE(typeId);
+function screenSheet(typeId,count,opts){
+  const t=SHEET_TYPE(typeId);opts=opts||{};
   const kinds=t.mix?cshuffle(Array.from({length:count},(_,i)=>i%2)):null;
-  const probs=[];for(let i=0;i<count;i++)probs.push(t.gen(kinds?kinds[i]:undefined));
-  const st={typeId,count,probs,started:false,start:0,end:0,first:Array(count).fill(null),strokes:Array(count).fill(0),wrong:Array(count).fill(false),tl:[],phase:'ready'}; // tl: 획 타임라인 {row,t0,t1}
+  let probs=opts.probs&&opts.probs.length?opts.probs.slice(0,count):null;
+  if(!probs){probs=[];for(let i=0;i<count;i++)probs.push(t.gen(kinds?kinds[i]:undefined));}
+  count=probs.length;
+  const st={typeId,count,probs,review:!!opts.probs,started:false,start:0,end:0,first:Array(count).fill(null),strokes:Array(count).fill(0),wrong:Array(count).fill(false),tl:[],phase:'ready'}; // tl: 획 타임라인 {row,t0,t1}
   S.sheet=st;
   const cols=count>=20?2:1;const rows=Math.ceil(count/cols);
   app().innerHTML=`
-    <div class="prog" style="position:relative;z-index:3"><span>${t.name} · ${count}문제</span><span class="sub" style="margin:0">S ${dec((t.sec[0]*count).toFixed(0))}초</span>
+    <div class="prog" style="position:relative;z-index:3"><span>${t.name} · ${st.review?'복습 ':''}${count}문제</span><span class="sub" style="margin:0">S ${dec((t.sec[0]*count).toFixed(0))}초</span>
       <span style="display:flex;gap:14px;align-items:center"><button class="sh-undo" id="sh-undo" title="마지막 획 지우기" style="display:none">↶ 지우기</button><button class="back" id="quit" style="padding:0;font-size:14px">나가기</button></span></div>
     <button class="btn primary big center" id="sh-start" style="margin-top:6px">시작 ▶</button>
     <div class="sh-wrap" id="sh-wrap">
@@ -104,7 +115,7 @@ function screenSheet(typeId,count){
     setupInk(st);
   };
   document.getElementById('sh-end').onpointerdown=ev=>{ev.preventDefault();if(st.phase!=='solving')return;st.end=performance.now();st.phase='grading';enterGrading(st);};
-  document.getElementById('sh-again').onclick=()=>go(()=>screenSheet(typeId,count));
+  document.getElementById('sh-again').onclick=()=>go(()=>st.review?screenSheet(typeId,count,{probs:buildReviewSet(typeId,count)}):screenSheet(typeId,count));
   document.getElementById('sh-confirm').onclick=()=>finishSheet(st);
 }
 /* 아이패드처럼 세로 여유가 남으면 줄 높이와 답 칸 높이를 키워 화면을 채운다. 한 줄당 최대 +28px */
@@ -221,15 +232,13 @@ function finishSheet(st){
     per[x.i]=(b-prevB)/1000;prevB=b;
   });
   const g=gradeBySec(t.sec,st.count,elapsed);
-  const rec={date:today(),ts:Date.now(),sec:Math.round(elapsed*10)/10,total:st.count,correct,grade:g,partial:false,mode:'sheet',per:per.map(v=>v===null?null:Math.round(v*10)/10)};
+  const rec={date:today(),ts:Date.now(),sec:Math.round(elapsed*10)/10,total:st.count,correct,grade:g,partial:false,mode:'sheet',per:per.map(v=>v===null?null:Math.round(v*10)/10),
+    items:st.probs.map((p,i)=>({q:p.text,a:p.answer,s:per[i]===null?null:Math.round(per[i]*10)/10,w:st.wrong[i]?1:0}))}; // 패턴 집계용 문제별 항목
+  if(st.review)rec.review=true; // 복습 세트: 최고 기록·S 횟수 집계에서 제외
   const prevBest=bestPerProblem(st.typeId);
   saveSession(st.typeId,rec);
-  const isPB=correct===st.count&&(prevBest===null||elapsed/st.count<prevBest);
-  // 느린 문제 보관 (S 기준의 1.5배 넘거나 중앙값의 2배 넘는 문제)
-  const vals=per.filter(v=>v!==null).sort((a,b)=>a-b);const med=vals.length?vals[Math.floor(vals.length/2)]:0;
-  const d=db();d.slow=d.slow||{};const arr=d.slow[st.typeId]=d.slow[st.typeId]||[];
-  per.forEach((v,i)=>{if(v!==null&&(v>t.sec[0]*1.5&&v>med*1.6))arr.push({q:st.probs[i].text,a:st.probs[i].answer,sec:Math.round(v*10)/10,wrong:st.wrong[i],ts:Date.now()});});
-  d.slow[st.typeId]=arr.slice(-60);save(d);
+  const isPB=!st.review&&correct===st.count&&(prevBest===null||elapsed/st.count<prevBest);
+  addToReview(st,per); // 틀리거나 느린 문제를 복습 통에
   screenSheetResult(st,rec,g,isPB,prevBest,per);
 }
 function screenSheetResult(st,rec,g,isPB,prevBest,per){
@@ -247,13 +256,14 @@ function screenSheetResult(st,rec,g,isPB,prevBest,per){
       <div class="stat p"><div class="n">${dec(avg.toFixed(1))}<span style="font-size:13px">초</span></div><div class="l">문제당</div></div>
     </div>
     <div class="hint" style="text-align:center">기준 S ${dec(th[0].toFixed(0))}초 · A ${dec(th[1].toFixed(0))}초 · B ${dec(th[2].toFixed(0))}초 · C ${dec(th[3].toFixed(0))}초${g!=='S'?` · S까지 <b style="color:var(--yellow)">${dec((rec.sec-th[0]).toFixed(1))}초</b> 더`:''}</div>
-    <div class="sec-title">문제별 시간 (첫 획 기준)</div>
-    <div class="card">${st.probs.map((p,i)=>{const v=per[i];const slow=v!==null&&v>t.sec[0]*1.5;return `
-      <div class="bar" style="margin:4px 0"><span class="lb" style="width:auto;min-width:120px;font-weight:600;${st.wrong[i]?'color:var(--red)':''}">${i+1}. ${p.text}${st.wrong[i]?' ✕':''}</span>
+    <div class="sec-title">문제별 시간 ${st.review?'<span style="color:var(--sub);font-weight:400">(📌 모은 문제 · 나머지는 같은 패턴 새 문제)</span>':''}</div>
+    <div class="card">${st.probs.map((p,i)=>{const v=per[i];const slow=v!==null&&v>t.sec[0]*SLOW_K;return `
+      <div class="bar" style="margin:4px 0"><span class="lb" style="width:auto;min-width:120px;font-weight:600;${st.wrong[i]?'color:var(--red)':''}">${i+1}. ${p.src==='pool'?'📌':''}${p.text}${st.wrong[i]?' ✕':''}</span>
       <div class="tr"><div style="width:${v===null?0:Math.round(v/maxv*100)}%;background:${slow?'var(--red)':st.wrong[i]?'var(--orange)':'var(--green)'}"></div></div>
       <span class="nn" style="width:52px">${v===null?'-':dec(v.toFixed(1))+'초'}</span></div>`;}).join('')}
-      <div class="hint">빨간 막대: S 기준(${dec(t.sec[0])}초/문제)의 1.5배를 넘긴 문제. 이런 문제는 따로 모아 두었다가 나중에 "느린 문제 세트"로 다시 풀 수 있어요.</div>
+      <div class="hint">빨간 막대: 느림 (S ${dec(t.sec[0])}초/문제의 ${SLOW_K}배 = ${dec((t.sec[0]*SLOW_K).toFixed(1))}초 초과) · 주황 막대: 빠르지만 틀림 · ✕: 틀림. ${(()=>{const n=st.probs.filter((p,i)=>st.wrong[i]||(per[i]!==null&&per[i]>t.sec[0]*SLOW_K)).length;return n?`이번 세트에서 <b>${n}문제</b>가 복습에 모였어요.`:'이번 세트는 복습에 모인 문제가 없어요.';})()}</div>
     </div>
+    <button class="btn center" id="rv">🔁 복습 · 패턴 보기 (${reviewPool(st.typeId).length})</button>
     <button class="btn primary big center" id="again">같은 유형 한 세트 더 ↻</button>
     <button class="btn big center" id="menu">다른 유형</button>
     <button class="btn center" id="home">홈으로</button>
@@ -262,5 +272,112 @@ function screenSheetResult(st,rec,g,isPB,prevBest,per){
   document.getElementById('menu').onclick=()=>go(screenSheetMenu);
   document.getElementById('home').onclick=()=>go(screenHome);
   document.getElementById('again').onclick=()=>go(()=>screenSheet(st.typeId,st.count));
+  document.getElementById('rv').onclick=()=>go(()=>screenSheetReview(st.typeId));
   if(isPB)toast('🎉 신기록!');
+}
+
+/* =====================================================================
+   복습: 틀리거나 느린 문제를 한 통(db.review[유형])에 모으고, 문제의 "패턴 태그"로 어디서 새는지 집계하며,
+   모은 문제 절반 + 같은 패턴의 새 문제 절반으로 복습 세트를 만든다
+   ===================================================================== */
+const SLOW_K=1.5; // 느림 기준: S 기준 시간(초/문제)의 1.5배 초과
+const multiAddHtml=n=>`<span class="sh-2l"><span>${n.slice(0,3).join('+')}</span><span>+${n.slice(3).join('+')} =</span></span>`;
+/* 문제 글자(p.text)에서 패턴 태그를 뽑는다. 숫자가 바뀌어도 같은 태그면 같은 패턴 */
+function sheetTags(typeId,q){
+  const nums=(String(q).match(/\d+(?:\.\d+)?/g)||[]).map(Number);const tags=[];
+  const carries=(a,b)=>{let c=0,n=0;while(a>0||b>0){const s=a%10+b%10+c;c=s>=10?1:0;n+=c;a=Math.floor(a/10);b=Math.floor(b/10);}return n;};
+  const borrows=(a,b)=>{let br=0,n=0;while(b>0||br){const x=a%10-br,y=b%10;if(x<y){br=1;n++;}else br=0;a=Math.floor(a/10);b=Math.floor(b/10);}return n;};
+  const mulCarries=(a,b)=>{let c=0,n=0;while(a>0){const p=(a%10)*b+c;c=Math.floor(p/10);if(c)n++;a=Math.floor(a/10);}return n;};
+  const has789=x=>/[789]/.test(String(x));
+  switch(SHEET_ALIAS[typeId]||typeId){
+    case 'addsub2':case 'addsub4':{const [a,b]=nums;if(a==null||b==null)break;
+      if(/−|-/.test(q)){tags.push('뺄셈');const n=borrows(a,b);tags.push(n===0?'받아내림 없음':`받아내림 ${n}회`);if(/0/.test(String(a)))tags.push('앞수에 0');}
+      else{tags.push('덧셈');const n=carries(a,b);tags.push(n===0?'받아올림 없음':`받아올림 ${n}회`);if(a+b>=10000)tags.push('합 5자리');}
+      break;}
+    case 'multiadd':{let s=0,n=0;for(const x of nums){n+=carries(s,x);s+=x;}tags.push(n<=1?'받아올림 적음':n<=3?'받아올림 보통':'받아올림 많음');if(nums.filter(x=>x>=70).length>=3)tags.push('큰 수 많음');break;}
+    case 'mul2x1':case 'mul3x1':case 'mul4x1':{const [a,b]=nums;if(a==null||b==null)break;tags.push(`×${b}`);if(b>=7)tags.push('×7·8·9');const n=mulCarries(a,b);tags.push(n===0?'올림 없음':`올림 ${n}회`);if(has789(a))tags.push('7·8·9 포함');break;}
+    case 'mulx5':{const [a,b]=nums;if(a==null||b==null)break;tags.push(`×${b}`);if(b===25)tags.push(a%4===0?'4의 배수×25':'4의 배수 아님×25');if(b===5||b===15)tags.push(a%2===0?'짝수':'홀수');break;}
+    case 'mul1019':{const [a,b]=nums;if(a==null||b==null)break;tags.push(a>=20&&b>=20?'20단×20단':a<20&&b<20?'10단×10단':'10단×20단');if(a%10+b%10>=10)tags.push('일의 자리 합 10 이상');break;}
+    case 'mul11':{const [a,b]=nums;if(a==null||b==null)break;if(b===11){tags.push('×11');tags.push(Math.floor(a/10)+a%10>=10?'자릿수 합 10 이상':'자릿수 합 10 미만');}else tags.push('십등일합');break;}
+    case 'mul2x2':{const [a,b]=nums;if(a==null||b==null)break;const near=x=>x>=90||x%10===0||x%10===1||x%10===9;if(a>=90||b>=90)tags.push('90대 포함');if(a%10===0||b%10===0)tags.push('끝자리 0');tags.push(near(a)||near(b)?'보수 쓰기 좋음':'보수 없음');if(has789(a)&&has789(b))tags.push('7·8·9 많음');break;}
+    case 'fraccmp':{const [a,b,c,d]=nums;if(d==null)break;const l=a/b,r=c/d;const diff=Math.abs(l-r)/Math.max(l,r)*100;tags.push(diff<3?'차이 3% 미만':diff<8?'차이 3~8%':'차이 8% 이상');if(l>1||r>1)tags.push('가분수');if(b===d)tags.push('분모 같음');if(a===c)tags.push('분자 같음');break;}
+    case 'mulcmp':{const [a,b,c,d]=nums;if(d==null)break;const l=a*b,r=c*d;const diff=Math.abs(l-r)/Math.max(l,r)*100;tags.push(diff<3?'차이 3% 미만':diff<8?'차이 3~8%':'차이 8% 이상');tags.push(/\./.test(q)?'소수 포함':'정수만');break;}
+  }
+  return tags;
+}
+/* 저장된 문제(q,a)에서 답안지에 표시할 문제 객체를 다시 만든다 */
+function rebuildProb(typeId,q,a){
+  const tid=SHEET_ALIAS[typeId]||typeId;
+  if(tid==='fraccmp'){const m=q.match(/(\d+)\/(\d+) □ (\d+)\/(\d+)/);if(m)return {left:frac(+m[1],+m[2]),right:frac(+m[3],+m[4]),text:q,answer:a,cmp:true};}
+  if(tid==='mulcmp'){const m=q.match(/([\d.]+)×([\d.]+) □ ([\d.]+)×([\d.]+)/);if(m)return {left:`<span class="sh-small">${dec(m[1])}×${dec(m[2])}</span>`,right:`<span class="sh-small">${dec(m[3])}×${dec(m[4])}</span>`,text:q,answer:a,cmp:true};}
+  if(tid==='multiadd'){const n=q.replace(/\s*=\s*$/,'').split('+').map(Number);if(n.length===5)return {text:q,answer:a,html:multiAddHtml(n)};}
+  return {text:q,answer:a};
+}
+/* 복습 통 읽기 (예전 '느린 문제' 보관함 db.slow 도 합쳐서) */
+function reviewPool(typeId){
+  const d=db();const a=(d.review&&d.review[typeId])||[];const b=((d.slow&&d.slow[typeId])||[]).map(e=>({...e,slow:true,wrong:!!e.wrong}));
+  const m=new Map();[...a,...b].forEach(e=>{const k=e.ts+'|'+e.q;if(!m.has(k))m.set(k,e);});
+  return [...m.values()].sort((x,y)=>(x.ts||0)-(y.ts||0));
+}
+function reviewCounts(){const d=db();const o={};SHEET_TYPES.forEach(t=>{const n=reviewPool(t.id).length;if(n)o[t.id]=n;});return o;}
+/* 세트 결과를 복습 통에 반영: 틀렸거나 느린 문제를 꼬리표와 함께 보관 (유형당 최근 80개) */
+function addToReview(st,per){
+  const t=SHEET_TYPE(st.typeId);const d=db();d.review=d.review||{};
+  const arr=reviewPool(st.typeId);
+  st.probs.forEach((p,i)=>{const v=per[i];const slow=v!==null&&v>t.sec[0]*SLOW_K;const wrong=!!st.wrong[i];
+    if(slow||wrong)arr.push({q:p.text,a:p.answer,sec:v===null?null:Math.round(v*10)/10,wrong,slow,ts:Date.now()+i});});
+  d.review[st.typeId]=arr.slice(-80);
+  if(d.slow)delete d.slow[st.typeId]; // 예전 보관함은 합쳐졌으므로 정리
+  save(d);
+}
+/* 패턴 집계: 이 유형의 모든 세트 기록(문제별 항목이 있는 것)에서 태그별 출제 수·틀림·평균 시간 */
+function patternStats(typeId){
+  const t=SHEET_TYPE(typeId);const d=db();const keys=[typeId,...Object.keys(SHEET_ALIAS).filter(k=>SHEET_ALIAS[k]===typeId)];
+  const m=new Map();let total=0;
+  keys.forEach(k=>(d.records[k]||[]).forEach(r=>{if(r.mode!=='sheet'||!r.items)return;r.items.forEach(it=>{total++;sheetTags(typeId,it.q).forEach(tag=>{const o=m.get(tag)||{tag,n:0,w:0,s:0,ns:0};o.n++;if(it.w)o.w++;if(it.s!=null){o.s+=it.s;o.ns++;}m.set(tag,o);});});}));
+  const rows=[...m.values()].map(o=>({...o,wr:o.n?o.w/o.n:0,avg:o.ns?o.s/o.ns:null,ratio:o.ns?(o.s/o.ns)/t.sec[0]:null}));
+  rows.sort((a,b)=>((b.wr*2+(b.ratio||1)-1)-(a.wr*2+(a.ratio||1)-1)));
+  return {rows,total};
+}
+/* 복습 세트: 모은 문제 절반(틀림 우선·최근 우선) + 같은 패턴의 새 문제 절반 */
+function buildReviewSet(typeId,count){
+  const t=SHEET_TYPE(typeId);const pool=reviewPool(typeId);if(!pool.length)return null;
+  const ranked=[...pool].sort((a,b)=>((b.wrong?2:0)+(b.slow?1:0))-((a.wrong?2:0)+(a.slow?1:0))||(b.ts||0)-(a.ts||0));
+  const nOld=Math.min(pool.length,Math.ceil(count/2));
+  const probs=ranked.slice(0,nOld).map(e=>Object.assign(rebuildProb(typeId,e.q,e.a),{src:'pool'}));
+  const keyTags=pool.flatMap(e=>sheetTags(typeId,e.q));
+  let guard=0;
+  while(probs.length<count&&guard++<count*3){
+    const target=keyTags.length?cpick(keyTags):null;let p=null;
+    for(let k=0;k<150&&target;k++){const c=t.gen();if(sheetTags(typeId,c.text).includes(target)){p=c;break;}}
+    p=p||t.gen();if(probs.some(x=>x.text===p.text))continue;p.src='new';p.tag=target;probs.push(p);
+  }
+  return cshuffle(probs);
+}
+/* ---------- 복습 화면 ---------- */
+function screenSheetReview(typeId){
+  const t=SHEET_TYPE(typeId);const pool=reviewPool(typeId);const ps=patternStats(typeId);
+  const tagc=tags=>tags.map(x=>`<span class="tagc">${x}</span>`).join('');
+  const rows=ps.rows.filter(r=>r.n>=2).slice(0,12);
+  app().innerHTML=`
+    <button class="back" id="bk">‹ 답안지 연습</button>
+    <h1>🔁 복습 · ${t.name}</h1>
+    <div class="sub">느림 기준 S×${SLOW_K} = ${dec((t.sec[0]*SLOW_K).toFixed(1))}초/문제 · 모은 문제 ${pool.length}개</div>
+    ${pool.length?`<div class="row" style="margin:10px 0"><button class="btn primary center" id="rv10">복습 세트 10문제 ▶</button><button class="btn center" id="rv20">20문제 ▶</button></div>
+      <div class="hint" style="text-align:center;margin-bottom:12px">모은 문제 절반 + 같은 패턴의 새 숫자 절반. 복습 세트는 최고 기록·S 횟수에 들어가지 않아요.</div>`:''}
+    <div class="sec-title">패턴별 결과 <span style="color:var(--sub);font-weight:400">(출제 ${ps.total}문제 기준)</span></div>
+    <div class="card">${rows.length?`<table class="ptab"><tr><th>패턴</th><th>출제</th><th>틀림</th><th>평균</th><th>S 대비</th></tr>
+      ${rows.map(r=>`<tr><td>${r.tag}</td><td>${r.n}</td><td style="${r.wr>=0.3?'color:var(--red);font-weight:700':''}">${r.w}회 (${Math.round(r.wr*100)}%)</td><td>${r.avg==null?'-':dec(r.avg.toFixed(1))+'초'}</td><td style="${r.ratio>=SLOW_K?'color:var(--red);font-weight:700':r.ratio>=1.2?'color:var(--orange)':''}">${r.ratio==null?'-':'×'+dec(r.ratio.toFixed(2))}</td></tr>`).join('')}</table>
+      <div class="hint">틀림 30% 이상이나 S 대비 ×${SLOW_K} 이상이면 빨갛게. 이 패턴이 지금 새는 곳이에요.</div>`:`<div class="muted">아직 집계할 세트가 없어요. 세트를 몇 번 풀면 "받아내림 2회", "×7·8·9" 같은 패턴별로 틀림·시간이 쌓입니다.</div>`}
+    </div>
+    <div class="sec-title">모은 문제 <span style="color:var(--sub);font-weight:400">(최근 순)</span></div>
+    <div class="card">${pool.length?[...pool].reverse().slice(0,30).map(e=>`<div class="rvi"><div><b>${dec(e.q)}</b> <span class="muted">${e.a}</span></div>
+      <div>${e.wrong?'<span class="tagc bad">틀림</span>':''}${e.slow?`<span class="tagc slow">느림${e.sec!=null?' '+dec(String(e.sec))+'초':''}</span>`:''}${tagc(sheetTags(typeId,e.q))}</div></div>`).join('')+(pool.length>30?`<div class="hint">…외 ${pool.length-30}개</div>`:''):'<div class="muted">모인 문제가 없어요. 세트에서 틀리거나 느렸던 문제가 여기 쌓입니다.</div>'}
+      ${pool.length?'<button class="btn center" id="clr" style="margin-top:10px;font-size:13px">이 유형 모은 문제 비우기</button>':''}
+    </div>`;
+  document.getElementById('bk').onclick=()=>go(screenSheetMenu);
+  const b=id=>document.getElementById(id);
+  if(b('rv10'))b('rv10').onclick=()=>go(()=>screenSheet(typeId,10,{probs:buildReviewSet(typeId,10)}));
+  if(b('rv20'))b('rv20').onclick=()=>go(()=>screenSheet(typeId,20,{probs:buildReviewSet(typeId,20)}));
+  if(b('clr'))b('clr').onclick=()=>{if(!confirm('이 유형에 모아 둔 문제를 모두 지울까요? (패턴 집계는 남아요)'))return;const d=db();if(d.review)delete d.review[typeId];if(d.slow)delete d.slow[typeId];save(d);screenSheetReview(typeId);};
 }

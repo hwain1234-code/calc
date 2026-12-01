@@ -233,6 +233,17 @@
   .sh-row.bad .sh-ans{color:var(--red)}
   .sh-row.bad::before{content:'✕';position:absolute;left:1px;top:3px;font-size:11px;color:var(--red);line-height:1} /* 레이아웃에 영향 없는 표시 */
   @media (max-width:420px){ .sh-q{font-size:20px} .sh-q.long{font-size:15px} .sh-box,.sh-grid.cols1 .sh-box{flex-basis:140px;height:56px} .sh-grid .sh-box.mid,.sh-grid.cols1 .sh-box.mid{width:60px;height:54px} .sh-row{min-height:60px} .sh-grid.cols2{grid-template-columns:1fr;grid-auto-flow:row} }
+  /* 복습 화면 */
+  .tagc{display:inline-block;background:var(--card2);border-radius:6px;padding:1px 6px;font-size:11px;color:var(--sub);margin:3px 3px 0 0;font-weight:600}
+  .tagc.bad{background:rgba(255,69,58,.18);color:var(--red)}
+  .tagc.slow{background:rgba(255,159,10,.18);color:var(--orange)}
+  .rvi{padding:8px 0;border-bottom:1px dashed var(--line);font-size:14px}
+  .rvi:last-of-type{border-bottom:none}
+  .ptab{width:100%;border-collapse:collapse;font-size:13px}
+  .ptab th{color:var(--sub);font-weight:600;font-size:12px}
+  .ptab td,.ptab th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  .ptab td:first-child,.ptab th:first-child{text-align:left;font-weight:700;white-space:normal}
+  .rvchip{border:none;cursor:pointer;font-family:inherit;color:var(--txt)}
   #pq .ctab{font-size:14px}
   #pq .ctab th,#pq .ctab td{padding:7px 6px}
 </style>
@@ -240,9 +251,9 @@
 <body>
 <div id="app"></div>
 <div class="toast" id="toast"></div>
-<script src="concepts.js?v=20261201a"></script>
-<script src="practice.js?v=20261201a"></script>
-<script src="sheet.js?v=20261201a"></script>
+<script src="concepts.js?v=20261201b"></script>
+<script src="practice.js?v=20261201b"></script>
+<script src="sheet.js?v=20261201b"></script>
 <script>
 /* ================= 데이터: 문제 유형 정의 ================= */
 // sec: [S,A,B,C] — 문제 1개당 목표시간(초). D는 C 초과. (교재 등급표 비례환산)
@@ -297,6 +308,9 @@ function mergeData(a,b){
   const fa=a.frac||{},fb=b.frac||{};out.frac={bucket:mx(fa.bucket,fb.bucket),method:mx(fa.method,fb.method),wrong:unionTs(fa.wrong,fb.wrong,100)};
   out.concepts={};new Set([...Object.keys(a.concepts||{}),...Object.keys(b.concepts||{})]).forEach(k=>{const x=a.concepts?.[k]||{},y=b.concepts?.[k]||{};out.concepts[k]={done:!!(x.done||y.done),n:Math.max(x.n||0,y.n||0),w:Math.max(x.w||0,y.w||0)};});
   const pa=a.practice||{},pb=b.practice||{};out.practice={topics:mx(pa.topics,pb.topics),wrong:unionTs(pa.wrong,pb.wrong,50)};
+  // 답안지 복습 통 (예전 '느린 문제' 보관함 slow 도 합쳐서 review 로)
+  const rv=x=>{const o={};Object.entries(x.review||{}).forEach(([k,v])=>{o[k]=[...(v||[])];});Object.entries(x.slow||{}).forEach(([k,v])=>{o[k]=[...(o[k]||[]),...(v||[]).map(e=>({...e,slow:true,wrong:!!e.wrong}))];});return o;};
+  const ra=rv(a),rb=rv(b);out.review={};new Set([...Object.keys(ra),...Object.keys(rb)]).forEach(t=>{out.review[t]=unionTs(ra[t],rb[t],80);});
   return out;
 }
 window.onSyncPulled=()=>{toast('📱 다른 기기의 기록을 받아왔어요');if(document.getElementById('m1'))screenHome();};
@@ -317,7 +331,7 @@ function saveSession(typeId,rec){
 }
 function bestPerProblem(typeId){
   const d=db(); const h=d.records[typeId]; if(!h||!h.length)return null;
-  const perfect=h.filter(r=>r.correct===r.total&&!r.partial).map(r=>r.sec/r.total); // 전부 정답·완주 세션만
+  const perfect=h.filter(r=>r.correct===r.total&&!r.partial&&!r.review).map(r=>r.sec/r.total); // 전부 정답·완주 세션만 (복습 세트 제외)
   if(!perfect.length)return null;
   return Math.min(...perfect);
 }
@@ -1081,7 +1095,7 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator
   window.addEventListener("focus",check);
 })();
 </script>
-<script src="sync-config.js?v=20261201a"></script>
-<script type="module" src="sync.js?v=20261201a"></script>
+<script src="sync-config.js?v=20261201b"></script>
+<script type="module" src="sync.js?v=20261201b"></script>
 </body>
 </html>
