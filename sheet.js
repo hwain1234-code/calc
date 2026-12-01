@@ -150,7 +150,7 @@ function setupInk(st){
   let rect=cr;const pos=e=>{const k=W/rect.width;return [(e.clientX-rect.left)*k,(e.clientY-rect.top)*k];};
   st.ink={strokes:[],cur:null};
   const penSeen=()=>S.penSeen||localStorage.getItem('psatcalc_pen')==='1';
-  const allow=e=>{if(e.pointerType==='pen'){if(!S.penSeen){S.penSeen=true;try{localStorage.setItem('psatcalc_pen','1')}catch(_){}}return true;}
+  const allow=e=>{if(e.pointerType==='pen'){if(!S.penSeen){S.penSeen=true;try{localStorage.setItem('psatcalc_pen','1')}catch(_){}}if(st.phase==='solving')document.documentElement.style.touchAction='none';return true;}
     if(e.pointerType==='touch'){if(S.pr&&S.pr.pen)return false;if(penSeen())return false;return true;} return true;};
   const wOf=(e,prev)=>{let w=e.pointerType==='pen'?1.7+3.0*Math.min(1,(e.pressure||0.4)*1.25):2.8;if(prev!=null)w=prev*0.6+w*0.4;return w;};
   const seg=(g,a,b,w)=>{g.lineWidth=w;g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke();};
@@ -191,12 +191,21 @@ function setupInk(st){
   document.getElementById('sh-undo').onpointerdown=e=>{e.preventDefault();e.stopPropagation();if(st.phase!=='solving')return;const s=st.ink.strokes.pop();if(!s)return;if(s.row!==null){st.strokes[s.row]=Math.max(0,st.strokes[s.row]-1);}redraw();};
   st.ink.redraw=redraw;
   // 펜 기기: 푸는 동안 손가락(손바닥) 스크롤 차단. 화면을 떠나면 스스로 해제
-  const blockScroll=ev=>{if(!document.body.contains(c)){document.removeEventListener('touchmove',blockScroll);return;}
-    if(st.phase==='solving'&&penSeen()&&ev.cancelable)ev.preventDefault();};
-  document.addEventListener('touchmove',blockScroll,{passive:false});
+  // 손바닥+펜 = 접점 둘 → iOS가 핀치로 해석해 화면이 축소되는 것(글자가 작아져 보임)도 막는다:
+  //   touchmove 취소 + 두 점 이상 touchstart 취소 + Safari gesturestart 취소 + html touch-action:none
+  const offs=[];const on=(t,ev,fn,opt)=>{t.addEventListener(ev,fn,opt);offs.push(()=>t.removeEventListener(ev,fn,opt));};
+  const gone=()=>!document.body.contains(c);
+  const guard=fn=>ev=>{if(gone()){cleanup();return;}if(st.phase==='solving'&&penSeen()&&ev.cancelable)fn(ev);};
+  on(document,'touchmove',guard(ev=>ev.preventDefault()),{passive:false});
+  on(document,'touchstart',guard(ev=>{if(ev.touches&&ev.touches.length>1)ev.preventDefault();}),{passive:false});
+  on(document,'gesturestart',guard(ev=>ev.preventDefault()),{passive:false});
+  on(document,'gesturechange',guard(ev=>ev.preventDefault()),{passive:false});
+  const prevTA=document.documentElement.style.touchAction;
+  if(penSeen())document.documentElement.style.touchAction='none';
+  const cleanup=()=>{offs.splice(0).forEach(f=>f());document.documentElement.style.touchAction=prevTA;document.body.classList.remove('inking');};
   document.body.classList.add('inking');
-  const obs=new MutationObserver(()=>{if(!document.body.contains(c)){document.body.classList.remove('inking');obs.disconnect();}});obs.observe(app(),{childList:true});
-  st.ink.stop=()=>{finish();document.body.classList.remove('inking');document.removeEventListener('touchmove',blockScroll);document.removeEventListener('pointerup',docEnd,true);document.removeEventListener('pointercancel',docEnd,true);};
+  const obs=new MutationObserver(()=>{if(gone()){cleanup();obs.disconnect();}});obs.observe(app(),{childList:true});
+  st.ink.stop=()=>{finish();cleanup();document.removeEventListener('pointerup',docEnd,true);document.removeEventListener('pointercancel',docEnd,true);};
 }
 function enterGrading(st){
   const e=document.getElementById('sh-end');e.style.display='none';
