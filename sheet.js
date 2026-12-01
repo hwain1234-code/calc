@@ -70,7 +70,7 @@ function screenSheet(typeId,count){
   const t=SHEET_TYPE(typeId);
   const kinds=t.mix?cshuffle(Array.from({length:count},(_,i)=>i%2)):null;
   const probs=[];for(let i=0;i<count;i++)probs.push(t.gen(kinds?kinds[i]:undefined));
-  const st={typeId,count,probs,started:false,start:0,end:0,first:Array(count).fill(null),strokes:Array(count).fill(0),wrong:Array(count).fill(false),phase:'ready'};
+  const st={typeId,count,probs,started:false,start:0,end:0,first:Array(count).fill(null),strokes:Array(count).fill(0),wrong:Array(count).fill(false),tl:[],phase:'ready'}; // tl: 획 타임라인 {row,t0,t1}
   S.sheet=st;
   const cols=count>=20?2:1;const rows=Math.ceil(count/cols);
   app().innerHTML=`
@@ -149,7 +149,7 @@ function setupInk(st){
   let predBox=null;const clearPred=()=>{if(predBox){ctx2.clearRect(predBox[0]-6,predBox[1]-6,predBox[2]-predBox[0]+12,predBox[3]-predBox[1]+12);predBox=null;}};
   const redraw=()=>{ctx.clearRect(0,0,W,H);for(const s of st.ink.strokes){dot(ctx,s.pts[0],s.pts[0][2]);for(let k=1;k<s.pts.length;k++)seg(ctx,s.pts[k-1],s.pts[k],s.pts[k][2]);}};
   // 그리던 획을 마무리(저장). 펜을 뗄 때 pointerup이 안 오는 경우(길게 누르고 있다가 뗄 때 등)에도 다음 획이 막히지 않게 여러 경로에서 호출
-  const finish=()=>{const s=st.ink.cur;if(!s)return;clearPred();if(s.pts.length)st.ink.strokes.push(s);st.ink.cur=null;};
+  const finish=()=>{const s=st.ink.cur;if(!s)return;clearPred();if(s.pts.length){st.ink.strokes.push(s);st.tl.push({row:s.row,t0:s.t0,t1:performance.now()});}st.ink.cur=null;};
   const discard=()=>{const s=st.ink.cur;if(!s)return;clearPred();st.ink.cur=null;if(s.row!==null)st.strokes[s.row]=Math.max(0,st.strokes[s.row]-1);redraw();};
   c.onpointerdown=e=>{if(st.phase!=='solving'||!allow(e))return;e.preventDefault();
     rect=c.getBoundingClientRect();
@@ -162,7 +162,7 @@ function setupInk(st){
     const p=pos(e);const i=hit(p[0],p[1]);
     if(i!==null){if(st.first[i]===null)st.first[i]=performance.now();st.strokes[i]++;}
     const w=wOf(e);p.push(w);
-    st.ink.cur={id:e.pointerId,type:e.pointerType,row:i,pts:[p]};dot(ctx,p,w);};
+    st.ink.cur={id:e.pointerId,type:e.pointerType,row:i,pts:[p],t0:performance.now()};dot(ctx,p,w);};
   c.onpointermove=e=>{const s=st.ink.cur;if(!s||e.pointerId!==s.id)return;e.preventDefault();
     if(e.pointerType==='pen'&&e.buttons===0){finish();return;} // 펜이 떠서 공중(호버)에서 움직이는 중 → 획 종료
     let evs=e.getCoalescedEvents?e.getCoalescedEvents():[];if(!evs||!evs.length)evs=[e];
@@ -209,11 +209,17 @@ function finishSheet(st){
   const t=SHEET_TYPE(st.typeId);
   const elapsed=(st.end-st.start)/1000;
   const correct=st.wrong.filter(w=>!w).length;
-  // 문제별 시간: 첫 획 시각 순서대로, 다음 첫 획(또는 끝)까지
+  // 문제별 시간: 푼 순서(첫 획 시각)대로, "앞 문제의 마지막 획이 끝난 시점 → 이 문제의 마지막 획이 끝난 시점".
+  // 이렇게 해야 문제를 읽고 생각하는 시간이 그 문제에 붙는다 (첫 획끼리 끊으면 1번에 2번 생각 시간까지 얹힘)
   const order=st.first.map((ts,i)=>({i,ts})).filter(x=>x.ts!==null).sort((a,b)=>a.ts-b.ts);
   const per=Array(st.count).fill(null);
-  order.forEach((x,k)=>{const next=k+1<order.length?order[k+1].ts:st.end;per[x.i]=(next-x.ts)/1000;});
-  if(order.length){per[order[0].i]+= (order[0].ts-st.start)/1000;} // 첫 문제는 시작부터
+  let prevB=st.start;
+  order.forEach((x,k)=>{
+    const nextF=k+1<order.length?order[k+1].ts:Infinity;
+    let b=null;for(const sg of st.tl){if(sg.row===x.i&&sg.t1<=nextF&&(b===null||sg.t1>b))b=sg.t1;} // 다음 문제로 넘어가기 전 마지막 획 종료
+    if(b===null||b<prevB)b=k+1<order.length?nextF:st.end;
+    per[x.i]=(b-prevB)/1000;prevB=b;
+  });
   const g=gradeBySec(t.sec,st.count,elapsed);
   const rec={date:today(),ts:Date.now(),sec:Math.round(elapsed*10)/10,total:st.count,correct,grade:g,partial:false,mode:'sheet',per:per.map(v=>v===null?null:Math.round(v*10)/10)};
   const prevBest=bestPerProblem(st.typeId);
