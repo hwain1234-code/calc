@@ -16,7 +16,7 @@
     --purple:#a78bfa; --mint:#5eead4; --orange:#fb923c; --pink:#f472b6;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0}
-  html,body{height:100%}
+  html,body{height:100%;-webkit-text-size-adjust:100%;text-size-adjust:100%} /* iOS 글자 자동 확대 금지 */
   body{
     background:var(--bg); color:var(--txt);
     font-family:-apple-system,BlinkMacSystemFont,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
@@ -251,9 +251,9 @@
 <body>
 <div id="app"></div>
 <div class="toast" id="toast"></div>
-<script src="concepts.js?v=20261201b"></script>
-<script src="practice.js?v=20261201b"></script>
-<script src="sheet.js?v=20261201b"></script>
+<script src="concepts.js?v=20261201c"></script>
+<script src="practice.js?v=20261201c"></script>
+<script src="sheet.js?v=20261201c"></script>
 <script>
 /* ================= 데이터: 문제 유형 정의 ================= */
 // sec: [S,A,B,C] — 문제 1개당 목표시간(초). D는 C 초과. (교재 등급표 비례환산)
@@ -1095,7 +1095,7 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator
   window.addEventListener("focus",check);
 })();
 </script>
-<script src="sync-config.js?v=20261201b"></script>
-<script type="module" src="sync.js?v=20261201b"></script>
+<script src="sync-config.js?v=20261201c"></script>
+<script type="module" src="sync.js?v=20261201c"></script>
 </body>
 </html>

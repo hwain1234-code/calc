@@ -45,7 +45,7 @@ const gradeBySec=(secArr,count,elapsed)=>{const th=secArr.map(s=>s*count);return
 
 /* ---------- 메뉴 ---------- */
 function screenSheetMenu(){
-  S.sh=S.sh||{count:20,type:'addsub2'};
+  S.sh=S.sh||{count:20,type:'addsub2'};S.sh.count=20; // 세트는 20문제 고정(책과 같은 2열×10)
   const rc=reviewCounts();
   const card=t=>{const bp=bestPerProblem(t.id);const st=(db().records[t.id]||[]).filter(r=>r.mode==='sheet'&&!r.review);const sCount=st.filter(r=>r.grade==='S').length;
     return `<button class="btn ccard" data-id="${t.id}" style="border-left-color:${t.part===1?'var(--blue)':'var(--yellow)'};padding:12px 14px">
@@ -55,9 +55,8 @@ function screenSheetMenu(){
   app().innerHTML=`
     <button class="back" id="bk">‹ 홈</button>
     <h1>📝 답안지 연습</h1><div class="sub">책 세트 그대로 펜슬로 쓰고, 끝에 직접 채점</div>
-    <div class="card"><div class="sec-title" style="margin-top:0">한 세트 문제 수</div>
-      <div class="seg" id="seg">${[10,20].map(o=>`<button data-c="${o}" class="${o===S.sh.count?'on':''}">${o}문제</button>`).join('')}</div>
-      <div class="hint">시작을 누르면 문제가 나타나고 시계가 돌아요(화면에는 안 보임). 마지막 문제 아래 "끝"을 펜으로 치면 멈추고 정답이 나타납니다. 틀린 칸만 톡 쳐서 표시하세요.</div>
+    <div class="card">
+      <div class="hint" style="margin-top:0">한 세트 20문제(2열×10). 시작을 누르면 문제가 나타나고 시계가 돌아요(화면에는 안 보임). 마지막 문제 아래 "끝"을 펜으로 치면 멈추고 정답이 나타납니다. 틀린 칸만 톡 쳐서 표시하세요.</div>
     </div>
     <div class="card"><div class="sec-title" style="margin-top:0">🔁 복습 · 패턴 보기</div>
       ${rvTypes.length?`<div>${rvTypes.map(t=>`<button class="chip rvchip" data-rv="${t.id}">${t.name} <b>${rc[t.id]}</b></button>`).join('')}</div>
@@ -69,7 +68,6 @@ function screenSheetMenu(){
     <div class="sec-title">PART 02 · 분수·곱셈 비교 (답 칸에 &lt; 또는 &gt;)</div>${SHEET_TYPES.filter(t=>t.part===2).map(card).join('')}
   `;
   document.getElementById('bk').onclick=()=>go(screenHome);
-  app().querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{S.sh.count=+b.dataset.c;screenSheetMenu();});
   app().querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>{S.sh.type=b.dataset.id;go(()=>screenSheet(b.dataset.id,S.sh.count));});
   app().querySelectorAll('[data-rv]').forEach(b=>b.onclick=()=>go(()=>screenSheetReview(b.dataset.rv)));
 }
@@ -363,7 +361,7 @@ function screenSheetReview(typeId){
     <button class="back" id="bk">‹ 답안지 연습</button>
     <h1>🔁 복습 · ${t.name}</h1>
     <div class="sub">느림 기준 S×${SLOW_K} = ${dec((t.sec[0]*SLOW_K).toFixed(1))}초/문제 · 모은 문제 ${pool.length}개</div>
-    ${pool.length?`<div class="row" style="margin:10px 0"><button class="btn primary center" id="rv10">복습 세트 10문제 ▶</button><button class="btn center" id="rv20">20문제 ▶</button></div>
+    ${pool.length?`<div class="row" style="margin:10px 0"><button class="btn primary center" id="rv20">복습 세트 20문제 ▶</button></div>
       <div class="hint" style="text-align:center;margin-bottom:12px">모은 문제 절반 + 같은 패턴의 새 숫자 절반. 복습 세트는 최고 기록·S 횟수에 들어가지 않아요.</div>`:''}
     <div class="sec-title">패턴별 결과 <span style="color:var(--sub);font-weight:400">(출제 ${ps.total}문제 기준)</span></div>
     <div class="card">${rows.length?`<table class="ptab"><tr><th>패턴</th><th>출제</th><th>틀림</th><th>평균</th><th>S 대비</th></tr>
@@ -377,7 +375,6 @@ function screenSheetReview(typeId){
     </div>`;
   document.getElementById('bk').onclick=()=>go(screenSheetMenu);
   const b=id=>document.getElementById(id);
-  if(b('rv10'))b('rv10').onclick=()=>go(()=>screenSheet(typeId,10,{probs:buildReviewSet(typeId,10)}));
   if(b('rv20'))b('rv20').onclick=()=>go(()=>screenSheet(typeId,20,{probs:buildReviewSet(typeId,20)}));
   if(b('clr'))b('clr').onclick=()=>{if(!confirm('이 유형에 모아 둔 문제를 모두 지울까요? (패턴 집계는 남아요)'))return;const d=db();if(d.review)delete d.review[typeId];if(d.slow)delete d.slow[typeId];save(d);screenSheetReview(typeId);};
 }
