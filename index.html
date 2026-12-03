@@ -233,6 +233,33 @@
   .sh-row.bad .sh-ans{color:var(--red)}
   .sh-row.bad::before{content:'✕';position:absolute;left:1px;top:3px;font-size:11px;color:var(--red);line-height:1} /* 레이아웃에 영향 없는 표시 */
   @media (max-width:420px){ .sh-q{font-size:20px} .sh-q.long{font-size:15px} .sh-box,.sh-grid.cols1 .sh-box{flex-basis:140px;height:56px} .sh-grid .sh-box.mid,.sh-grid.cols1 .sh-box.mid{width:60px;height:54px} .sh-row{min-height:60px} .sh-grid.cols2{grid-template-columns:1fr;grid-auto-flow:row} }
+  /* 분수 비교 하나씩 */
+  .fo-cmp{font-size:40px;gap:22px}
+  .fo-cmp .frac .d{border-top-width:3px}
+  .cmpbtn:disabled{opacity:.35}
+  .cmpbtn.fo-x{background:rgba(255,69,58,.25);color:var(--red);opacity:.6}
+  .cmpbtn.fo-o{background:var(--green);color:#fff;opacity:1}
+  .qmark.fo-qok{color:var(--green);font-size:40px}
+  .fo-no{color:var(--red);font-weight:800;text-align:center;margin:14px 0;font-size:16px}
+  .fo-ok{color:var(--green);font-weight:800;text-align:center;margin:14px 0 8px;font-size:16px}
+  .fo-exp{background:var(--card);border-radius:14px;padding:14px 16px;font-size:15px;line-height:1.65;font-variant-numeric:tabular-nums;border:1px solid rgba(255,255,255,.05)}
+  .fo-vals{color:var(--sub);font-size:13px;margin-bottom:6px}
+  .fo-best{font-weight:800;font-size:17px;color:var(--yellow);margin-bottom:4px}
+  .fo-tag{display:inline-block;background:var(--yellow);color:#111;font-size:11px;font-weight:800;padding:1px 7px;border-radius:6px;margin-right:6px;vertical-align:2px}
+  .fo-ez{font-size:12px;color:var(--sub);font-weight:600}
+  .fo-why{color:var(--txt);margin-bottom:6px}
+  .fo-steps{margin:6px 0 8px;padding-left:22px}
+  .fo-steps li{margin:4px 0}
+  .fo-steps b,.fo-con b{color:var(--yellow)}
+  .fo-con{font-weight:800;font-size:16px;border-top:1px solid var(--line);padding-top:8px}
+  .fo-alt{margin-top:10px;font-size:13px;color:var(--sub)}
+  .fo-alt summary{cursor:pointer;font-weight:700;color:var(--sub)}
+  .fo-alti{margin:6px 0;padding-left:8px;border-left:2px solid var(--line)}
+  .fo-alti b{color:var(--txt)}
+  .fo-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 2px;border-bottom:1px dashed var(--line);font-size:15px;font-weight:700;cursor:pointer;font-variant-numeric:tabular-nums}
+  .fo-item .muted{font-size:12px;font-weight:600}
+  .fo-more{padding:8px 0 12px}
+  .exp .dot,.fo-exp .dot{margin:0}
   /* 복습 화면 */
   .tagc{display:inline-block;background:var(--card2);border-radius:6px;padding:1px 6px;font-size:11px;color:var(--sub);margin:3px 3px 0 0;font-weight:600}
   .tagc.bad{background:rgba(255,69,58,.18);color:var(--red)}
@@ -251,9 +278,8 @@
 <body>
 <div id="app"></div>
 <div class="toast" id="toast"></div>
-<script src="concepts.js?v=20261201d"></script>
-<script src="practice.js?v=20261201d"></script>
-<script src="sheet.js?v=20261201d"></script>
+<script src="sheet.js?v=20261203a"></script>
+<script src="fracone.js?v=20261203a"></script>
 <script>
 /* ================= 데이터: 문제 유형 정의 ================= */
 // sec: [S,A,B,C] — 문제 1개당 목표시간(초). D는 C 초과. (교재 등급표 비례환산)
@@ -308,12 +334,13 @@ function mergeData(a,b){
   const fa=a.frac||{},fb=b.frac||{};out.frac={bucket:mx(fa.bucket,fb.bucket),method:mx(fa.method,fb.method),wrong:unionTs(fa.wrong,fb.wrong,100)};
   out.concepts={};new Set([...Object.keys(a.concepts||{}),...Object.keys(b.concepts||{})]).forEach(k=>{const x=a.concepts?.[k]||{},y=b.concepts?.[k]||{};out.concepts[k]={done:!!(x.done||y.done),n:Math.max(x.n||0,y.n||0),w:Math.max(x.w||0,y.w||0)};});
   const pa=a.practice||{},pb=b.practice||{};out.practice={topics:mx(pa.topics,pb.topics),wrong:unionTs(pa.wrong,pb.wrong,50)};
+  const oa=a.fone||{},ob=b.fone||{};out.fone={method:mx(oa.method,ob.method),bucket:mx(oa.bucket,ob.bucket),wrong:unionTs(oa.wrong,ob.wrong,60)};
   // 답안지 복습 통 (예전 '느린 문제' 보관함 slow 도 합쳐서 review 로)
   const rv=x=>{const o={};Object.entries(x.review||{}).forEach(([k,v])=>{o[k]=[...(v||[])];});Object.entries(x.slow||{}).forEach(([k,v])=>{o[k]=[...(o[k]||[]),...(v||[]).map(e=>({...e,slow:true,wrong:!!e.wrong}))];});return o;};
   const ra=rv(a),rb=rv(b);out.review={};new Set([...Object.keys(ra),...Object.keys(rb)]).forEach(t=>{out.review[t]=unionTs(ra[t],rb[t],80);});
   return out;
 }
-window.onSyncPulled=()=>{toast('📱 다른 기기의 기록을 받아왔어요');if(document.getElementById('m1'))screenHome();};
+window.onSyncPulled=()=>{toast('📱 다른 기기의 기록을 받아왔어요');if(document.getElementById('m7'))screenHome();};
 window.onSyncStatus=()=>{const b=document.getElementById('m6');if(b)b.textContent='📱 기기 연동 · '+syncLabel();};
 function db(){const d=load();d.records=d.records||{};d.streak=d.streak||{last:null,days:0};d.totalSolved=d.totalSolved||0;d.frac=d.frac||{bucket:{},method:{},wrong:[]};return d;}
 function today(){const t=new Date();return t.getFullYear()+'-'+(t.getMonth()+1)+'-'+t.getDate();}
@@ -365,557 +392,28 @@ function screenHome(){
     </div>
     <div class="sec-title">계산 훈련</div>
     <button class="btn primary big" id="m7"><div class="t"><span class="ic">📝</span>답안지 연습</div><div class="d">책 세트 그대로 펜슬로 쓰고 자가채점 · 12유형 · S 기준 시간</div></button>
-    <button class="btn big" id="m1"><div class="t"><span class="ic y">🎯</span>스킬 드릴</div><div class="d">분수 비교 · 곱셈 비교 한 문제씩 버튼으로</div></button>
-    <button class="btn big" id="m2"><div class="t"><span class="ic b">🔀</span>복합 훈련</div><div class="d">분수·곱셈 비교를 섞은 실전 세트</div></button>
+    <button class="btn big" id="m8"><div class="t"><span class="ic y">🎯</span>분수 비교 하나씩</div><div class="d">한 문제씩 골라 맞히면, 암산으로 가장 빠른 풀이를 읽고 넘어가요</div></button>
     <button class="btn big" id="m3"><div class="t"><span class="ic g">📈</span>기록실</div><div class="d">유형별 최고기록·성장그래프</div></button>
-    <div class="sec-title">개념 공부</div>
-    <button class="btn big" id="m5"><div class="t"><span class="ic m">✏️</span>집중 연습</div><div class="d">약한 부분만 골라 한 문제씩 · 분수 단위 4개 · 비중 확인 도구 6개</div></button>
-    <button class="btn big" id="m4"><div class="t"><span class="ic p">📚</span>개념 학습</div><div class="d">자료해석 개념 설명 + 숫자가 매번 바뀌는 예제 (${CONCEPTS.length}개 개념)</div></button>
     <button class="btn center" id="m6" style="padding:12px;font-size:14px;color:var(--sub)">📱 기기 연동 · ${syncLabel()}</button>
     <div class="hint">💡 사파리/크롬 메뉴 → "홈 화면에 추가"하면 앱처럼 실행됩니다.</div>
   `;
   document.getElementById('m6').onclick=()=>go(screenSync);
   document.getElementById('m7').onclick=()=>go(screenSheetMenu);
-  document.getElementById('m1').onclick=()=>go(screenDrillMenu);
-  document.getElementById('m2').onclick=()=>go(screenComplexMenu);
+  document.getElementById('m8').onclick=()=>go(screenFracOne);
   document.getElementById('m3').onclick=()=>go(()=>screenRecords());
-  document.getElementById('m4').onclick=()=>go(screenConcepts);
-  document.getElementById('m5').onclick=()=>go(screenPractice);
 }
 
-/* ================= 집중 연습 (한 문제씩) ================= */
-function pdb(){const d=db();d.practice=d.practice||{topics:{},wrong:[]};return d;}
-function screenPractice(){
-  S.pr=S.pr||{sel:PTOPICS.slice(),count:10,pen:false};
-  const d=pdb();
-  const chip=k=>{const t=PRACTICE[k],st=d.practice.topics[k]||{n:0,w:0};const on=S.pr.sel.includes(k);
-    return `<button class="btn ccard ${on?'':'off'}" data-t="${k}" style="border-left-color:${t.color};padding:12px 14px">
-      <span class="ic" style="background:${t.color}22;margin:0">${t.icon}</span>
-      <div class="body"><div class="t">${t.name}</div><div class="d">${t.desc}${st.n?` · 정답률 ${Math.round((st.n-st.w)/st.n*100)}% (${st.n}문)`:''}</div></div>
-      <span class="chk ${on?'on':''}">${on?'✓':''}</span></button>`;};
-  const wrongN=d.practice.wrong.length;
-  app().innerHTML=`
-    <button class="back" id="bk">‹ 홈</button>
-    <h1>집중 연습</h1><div class="sub">부족한 주제만 골라서, 한 문제씩 바로 확인</div>
-    <div class="sec-title">연습할 주제 (여러 개 선택)</div>
-    ${PGROUPS.map(g=>{const ks=PTOPICS.filter(k=>PRACTICE[k].group===g.id);const allOn=ks.every(k=>S.pr.sel.includes(k));
-      return `<div style="display:flex;justify-content:space-between;align-items:center;margin:10px 4px 6px"><span style="font-weight:700;font-size:13px">${g.name}</span><span class="chip" data-g="${g.id}" style="margin:0;font-size:11px;padding:4px 10px;cursor:pointer">${allOn?'전체 해제':'전체 선택'}</span></div>${ks.map(chip).join('')}`;}).join('')}
-    <div class="card" style="margin-top:4px"><div class="sec-title" style="margin-top:0">문제 수</div>
-      <div class="seg" id="seg">${[5,10,20].map(o=>`<button data-c="${o}" class="${o===S.pr.count?'on':''}">${o}문제</button>`).join('')}</div>
-      <div class="hint">숫자 입력 · O/X · 고르기 형식이 섞여 나오고, 3문제 중 1문제쯤은 어림이 필요한 실전형 숫자로 나와요 (±2% 허용). 틀린 문제는 세트 끝에 한 번 더 나옵니다.</div>
-    </div>
-    <button class="btn primary big center" id="start">시작 ▶</button>
-    ${wrongN?`<button class="btn center" id="wrongs">최근 틀린 문제 다시 풀기 (${wrongN}) 🔁</button>`:''}
-  `;
-  document.getElementById('bk').onclick=()=>go(screenHome);
-  app().querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const k=b.dataset.t;const i=S.pr.sel.indexOf(k);if(i>=0)S.pr.sel.splice(i,1);else S.pr.sel.push(k);screenPractice();});
-  app().querySelectorAll('[data-g]').forEach(c=>c.onclick=()=>{const ks=PTOPICS.filter(k=>PRACTICE[k].group===c.dataset.g);const allOn=ks.every(k=>S.pr.sel.includes(k));S.pr.sel=S.pr.sel.filter(k=>!ks.includes(k));if(!allOn)S.pr.sel.push(...ks);screenPractice();});
-  app().querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{S.pr.count=+b.dataset.c;app().querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));});
-  document.getElementById('start').onclick=()=>{
-    if(!S.pr.sel.length){toast('주제를 하나 이상 고르세요');return;}
-    const qs=[];for(let i=0;i<S.pr.count;i++){const k=S.pr.sel[i%S.pr.sel.length];const q=cpick(PRACTICE[k].tpl)();q.topic=k;qs.push(q);}
-    startPractice(cshuffle(qs),{retry:false});
-  };
-  const wb=document.getElementById('wrongs'); if(wb)wb.onclick=()=>startPractice(pdb().practice.wrong.slice(-S.pr.count).map(w=>w.q),{retry:true});
-}
-function startPractice(qs,meta){
-  S.ps={qs,meta,i:0,res:[],start:Date.now(),timer:null,requeue:[]};
-  renderPractice();
-  S.ps.timer=setInterval(()=>{const e=document.getElementById('ptimer');if(e)e.textContent=fmt(Date.now()-S.ps.start);},500);
-}
-function renderPractice(){
-  const s=S.ps, q=s.qs[s.i], t=PRACTICE[q.topic], total=s.qs.length;
-  let input;
-  if(q.kind==='num')input=`<div class="qrow"><input id="pin" inputmode="decimal" placeholder="답 입력" autocomplete="off"><span class="punit">${q.unit||''}</span></div>`;
-  else if(q.kind==='ox')input=`<div class="oxb big"><button data-ox="1">O</button><button data-ox="0">X</button></div>`;
-  else input=`<div class="pch">${q.choices.map((c,i)=>`<button data-ch="${i}">${c}</button>`).join('')}</div>`;
-  app().innerHTML=`
-    <div class="prog"><span>${s.i+1} / ${total}${s.meta.retry?' · 재도전':''}</span><span class="timer" id="ptimer">${fmt(Date.now()-s.start)}</span>
-      <span><button class="back" id="quit" style="padding:0;font-size:14px">종료</button></span></div>
-    <div class="pbar"><div style="width:${Math.round(s.i/total*100)}%;background:${t.color}"></div></div>
-    <div class="card" id="pq" style="border-left:4px solid ${t.color}">
-      <div class="qtag" style="color:${t.color}">${t.icon} ${t.name}</div>
-      <div class="exp" style="font-size:16px">${q.html}</div>
-      ${input}
-      <div id="pfb"></div>
-    </div>
-    <div class="row" id="pact">${q.kind==='num'?`<button class="btn primary center" id="psub">확인 ✔</button>`:''}</div>
-    <div class="card" style="padding:10px 12px">
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <span class="sec-title" style="margin:0">✍️ 연습장</span>
-        <span style="display:flex;gap:6px">
-          <span class="chip ${S.pr.pen?'on':''}" id="pen" style="margin:0;font-size:11px;padding:4px 10px;cursor:pointer">펜슬만</span>
-          <span class="chip" id="clr" style="margin:0;font-size:11px;padding:4px 10px;cursor:pointer">지우기</span>
-        </span></div>
-      <canvas id="pad" class="pad"></canvas>
-    </div>
-  `;
-  document.getElementById('quit').onclick=()=>finishPractice(true);
-  setupPad();
-  const submit=val=>answerPractice(val);
-  const pin=document.getElementById('pin'); if(pin){pin.focus();pin.onkeydown=e=>{if(e.key==='Enter')submit(pin.value);};}
-  app().querySelectorAll('[data-ox]').forEach(b=>b.onclick=()=>{app().querySelectorAll('[data-ox]').forEach(x=>x.classList.toggle('sel',x===b));submit(b.dataset.ox==='1');});
-  app().querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>{app().querySelectorAll('[data-ch]').forEach(x=>x.classList.toggle('sel',x===b));submit(+b.dataset.ch);});
-  const psub=document.getElementById('psub'); if(psub)psub.onclick=()=>submit(pin.value);
-  document.onkeydown=null;
-}
-function answerPractice(val){
-  const s=S.ps; if(s._done)return; s._done=true;
-  const q=s.qs[s.i];
-  let ok=false, shown='';
-  if(q.kind==='num'){const x=parseFloat(String(val??'').replace(/,/g,''));ok=!isNaN(x)&&Math.abs(x-q.ans)<=Math.max(0.011,Math.abs(q.ans)*(q.tol||0.006));shown=val===null||val===''?'미입력':val;}
-  else if(q.kind==='ox'){ok=val===q.ans;shown=val===null?'미선택':(val?'O':'X');}
-  else {ok=val===q.ans;shown=val===null?'미선택':q.choices[val];}
-  s.res.push({q,ok,your:shown});
-  // 통계
-  const d=pdb();const st=d.practice.topics[q.topic]=d.practice.topics[q.topic]||{n:0,w:0};st.n++;if(!ok)st.w++;
-  if(!ok){d.practice.wrong.push({ts:Date.now(),q});if(d.practice.wrong.length>50)d.practice.wrong=d.practice.wrong.slice(-50);}
-  else if(s.meta.retry){d.practice.wrong=d.practice.wrong.filter(w=>w.q!==q&&w.q.html!==q.html);} // 재도전에서 맞히면 목록에서 제거
-  save(d);
-  if(!ok&&!s.meta.retry&&!q._requeued){const again=Object.assign({},q,{_requeued:true});s.requeue.push(again);}
-  // 피드백
-  const ansText=q.kind==='num'?`${Nd(Math.round(q.ans*100)/100)}${q.unit||''}`:q.kind==='ox'?(q.ans?'O':'X'):q.choices[q.ans];
-  document.getElementById('pfb').innerHTML=`<div class="sol ${ok?'ok':''}" style="font-size:14px"><span class="${ok?'cr':'wr'}" style="font-size:16px">${ok?'○ 정답':'✕ 오답'}</span> · 정답 <b>${ansText}</b>${ok?'':` <span style="color:var(--sub)">(내 답 ${shown})</span>`}<br>${q.why}</div>`;
-  document.getElementById('pq').className='card '+(ok?'flash-ok':'flash-no');
-  app().querySelectorAll('#pq input,#pq button').forEach(b=>{b.disabled=true;});
-  if(q.kind==='ox')app().querySelectorAll('[data-ox]').forEach(b=>{if((b.dataset.ox==='1')===q.ans)b.classList.add('ok');else if(b.classList.contains('sel'))b.classList.add('no');});
-  if(q.kind==='choice')app().querySelectorAll('[data-ch]').forEach(b=>{if(+b.dataset.ch===q.ans)b.classList.add('ok');else if(b.classList.contains('sel'))b.classList.add('no');});
-  document.getElementById('pact').innerHTML=`<button class="btn primary center" id="pnext">${s.i+1<s.qs.length||s.requeue.length?'다음 ›':'결과 보기'}</button>`;
-  const next=()=>{s._done=false;s.i++;if(s.i>=s.qs.length){if(s.requeue.length){s.qs=s.qs.concat(s.requeue);s.requeue=[];toast('틀린 문제 다시 나와요');}else{finishPractice();return;}}renderPractice();};
-  document.getElementById('pnext').onclick=next; document.getElementById('pnext').focus();
-  document.onkeydown=e=>{if(e.key==='Enter')next();};
-}
-function finishPractice(early){
-  const s=S.ps;clearInterval(s.timer);document.onkeydown=null;
-  if(!s.res.length){go(screenPractice);return;}
-  const sec=Math.round((Date.now()-s.start)/10)/100;
-  const by={};s.res.forEach(r=>{const b=by[r.q.topic]=by[r.q.topic]||{n:0,w:0};b.n++;if(!r.ok)b.w++;});
-  const n=s.res.length,w=s.res.filter(r=>!r.ok).length;
-  app().innerHTML=`
-    <button class="back" id="bk">‹ 집중 연습</button>
-    <h1>연습 결과</h1>${early?'<div class="sub">⏸ 중간 종료 · 푼 문제만 집계</div>':''}
-    <div class="grid3">
-      <div class="stat y"><div class="n">${n-w} / ${n}</div><div class="l">정답</div></div>
-      <div class="stat b"><div class="n">${fmt(sec*1000)}</div><div class="l">걸린 시간</div></div>
-      <div class="stat p"><div class="n">${Nd((sec/n).toFixed(1))}<span style="font-size:13px">초</span></div><div class="l">문제당</div></div>
-    </div>
-    <div class="sec-title">주제별</div>
-    <div class="card">${Object.keys(by).map(k=>{const t=PRACTICE[k],b=by[k],p=Math.round((b.n-b.w)/b.n*100);return `<div class="bar"><span class="lb" style="color:${t.color}">${t.icon} ${t.name}</span><div class="tr"><div style="width:${p}%;background:${t.color}"></div></div><span class="nn">${b.n-b.w}/${b.n} · ${p}%</span></div>`;}).join('')}</div>
-    ${w?`<div class="sec-title">틀린 문제 (${w})</div>${s.res.filter(r=>!r.ok).map(r=>`<div class="wrong" style="display:block"><div class="exp" style="font-size:14px">${r.q.html}</div><div class="sol">내 답 <span class="wr">${r.your}</span> · 정답 <b>${r.q.kind==='num'?Nd(Math.round(r.q.ans*100)/100)+(r.q.unit||''):r.q.kind==='ox'?(r.q.ans?'O':'X'):r.q.choices[r.q.ans]}</b><br>${r.q.why}</div></div>`).join('')}`:`<div class="muted" style="margin-top:16px">✅ 전부 정답!</div>`}
-    <div style="height:12px"></div>
-    <button class="btn primary big center" id="again">같은 설정으로 한 세트 더 🔁</button>
-    <button class="btn center" id="home">홈으로</button>
-  `;
-  document.getElementById('bk').onclick=()=>go(screenPractice);
-  document.getElementById('home').onclick=()=>go(screenHome);
-  document.getElementById('again').onclick=()=>{go(screenPractice);document.getElementById('start').click();};
-}
-/* 연습장 (펜슬/손가락 자유 필기, 저장 안 함) */
-function setupPad(){
-  const c=document.getElementById('pad'); if(!c)return;
-  const dpr=window.devicePixelRatio||1; const w=c.clientWidth||300, h=180;
-  c.width=w*dpr; c.height=h*dpr; c.style.height=h+'px';
-  const ctx=c.getContext('2d'); ctx.scale(dpr,dpr); ctx.lineWidth=2.2; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.strokeStyle='#fff';
-  let drawing=false;
-  const pos=e=>{const r=c.getBoundingClientRect();const k=c.clientWidth/r.width;return [(e.clientX-r.left)*k,(e.clientY-r.top)*k];}; // zoom 적용 시 좌표 보정
-  c.onpointerdown=e=>{if(S.pr.pen&&e.pointerType==='touch')return;drawing=true;c.setPointerCapture(e.pointerId);const [x,y]=pos(e);ctx.beginPath();ctx.moveTo(x,y);e.preventDefault();};
-  c.onpointermove=e=>{if(!drawing)return;const [x,y]=pos(e);ctx.lineTo(x,y);ctx.stroke();e.preventDefault();};
-  c.onpointerup=c.onpointercancel=()=>{drawing=false;};
-  document.getElementById('clr').onclick=()=>ctx.clearRect(0,0,w,h);
-  document.getElementById('pen').onclick=()=>{S.pr.pen=!S.pr.pen;document.getElementById('pen').classList.toggle('on',S.pr.pen);toast(S.pr.pen?'펜슬만 입력 (손가락은 스크롤)':'손가락도 입력');};
-}
-
-/* ================= 개념 학습 ================= */
-function cdb(id){const d=db();d.concepts=d.concepts||{};return d.concepts[id]||{done:false,n:0,w:0};}
-function csave(id,rec){const d=db();d.concepts=d.concepts||{};d.concepts[id]=rec;save(d);}
-const GROUP=id=>GROUPS.find(g=>g.id===id);
-function screenConcepts(){
-  S.cc=S.cc||{subj:'data',hide:true};
-  const groups=GROUPS.filter(g=>g.subj===S.cc.subj);
-  const gcard=g=>{const list=CONCEPTS.filter(c=>c.group===g.id);const dn=list.filter(c=>cdb(c.id).done).length;
-    return `<button class="btn big gcard" data-g="${g.id}" style="border-left-color:${g.color}">
-      <div class="t"><span class="ic" style="background:${g.color}22">${g.icon}</span>${g.name}</div>
-      <div class="d">${g.desc} · 개념 ${list.length}개${dn?` · 완료 ${dn}개`:''}</div>
-      ${list.length?`<div class="gbar"><div style="width:${Math.round(dn/list.length*100)}%;background:${g.color}"></div></div>`:''}
-    </button>`;};
-  app().innerHTML=`
-    <button class="back" id="bk">‹ 홈</button>
-    <h1>개념 학습</h1><div class="sub">설명을 읽고, 숫자가 바뀌는 예제로 익히기</div>
-    <div class="seg" id="subj">${SUBJECTS.map(s=>`<button data-s="${s.k}" class="${s.k===S.cc.subj?'on':''}">${s.n}</button>`).join('')}</div>
-    <div class="sec-title">단원</div>
-    ${groups.length?groups.map(gcard).join(''):`<div class="muted" style="margin-top:30px">이 과목은 아직 개념이 없어요.<br>교재 내용을 주시면 추가됩니다.</div>`}
-  `;
-  document.getElementById('bk').onclick=()=>go(screenHome);
-  app().querySelectorAll('#subj button').forEach(b=>b.onclick=()=>{S.cc.subj=b.dataset.s;screenConcepts();});
-  app().querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>go(()=>screenGroup(b.dataset.g)));
-}
-function screenGroup(gid){
-  const g=GROUP(gid); S.cc=S.cc||{subj:'data',hide:true};
-  const list=CONCEPTS.filter(c=>c.group===gid);
-  const shown=list.filter(c=>!(S.cc.hide&&cdb(c.id).done));
-  const doneN=list.filter(c=>cdb(c.id).done).length;
-  const card=(c,i)=>{const r=cdb(c.id);
-    return `<div class="btn ccard ${r.done?'isdone':''}" data-id="${c.id}" style="border-left-color:${g.color}">
-      <span class="num" style="color:${g.color}">${list.indexOf(c)+1}</span>
-      <div class="body"><div class="t">${c.name}</div><div class="d">${c.desc}${r.n?` · 정답률 ${Math.round((r.n-r.w)/r.n*100)}% (${r.n}문항)`:''}</div></div>
-      <button class="done ${r.done?'on':''}" data-done="${c.id}">${r.done?'✓':'완료'}</button>
-    </div>`;};
-  app().innerHTML=`
-    <button class="back" id="bk">‹ 개념 학습</button>
-    <h1><span class="ic" style="background:${g.color}22;vertical-align:-4px">${g.icon}</span>${g.name}</h1><div class="sub">${g.desc}</div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin:14px 4px 8px">
-      <span class="sec-title" style="margin:0">개념 ${list.length}개${doneN?` · 완료 ${doneN}개`:''}</span>
-      <span class="chip ${S.cc.hide?'on':''}" id="hide" style="margin:0;cursor:pointer;font-size:12px">${S.cc.hide?'완료 숨김 중':'완료 포함'}</span>
-    </div>
-    ${shown.length?shown.map(card).join(''):`<div class="muted" style="margin-top:20px">이 단원의 개념을 모두 완료했어요 🎉<br>위 "완료 숨김 중"을 눌러 다시 볼 수 있어요.</div>`}
-  `;
-  document.getElementById('bk').onclick=()=>go(screenConcepts);
-  document.getElementById('hide').onclick=()=>{S.cc.hide=!S.cc.hide;screenGroup(gid);};
-  app().querySelectorAll('.ccard').forEach(c=>c.onclick=e=>{if(e.target.dataset.done)return;go(()=>screenConcept(c.dataset.id));});
-  app().querySelectorAll('[data-done]').forEach(b=>b.onclick=e=>{e.stopPropagation();const r=cdb(b.dataset.done);r.done=!r.done;csave(b.dataset.done,r);screenGroup(gid);if(r.done)toast('완료로 표시했어요');});
-}
-function screenConcept(id){
-  const c=CONCEPTS.find(x=>x.id===id); const r=cdb(id); const g=GROUP(c.group);
-  S.cex=S.cex||{}; const exi=S.cex[id]||0;
-  const list=CONCEPTS.filter(x=>x.group===c.group); const idx=list.indexOf(c); const next=list[idx+1];
-  app().innerHTML=`
-    <button class="back" id="bk">‹ ${g.name}</button>
-    <div class="sub" style="margin-bottom:2px;color:${g.color};font-weight:700">${g.icon} ${g.name} · ${idx+1}/${list.length}</div>
-    <h1 style="font-size:22px;margin-top:4px">${c.name}</h1><div class="sub">${c.desc}</div>
-    <div class="card exp">${c.exp}</div>
-    <div class="sec-title">예제 · 매번 숫자가 바뀜</div>
-    ${c.examples.length>1?`<div class="seg" id="exseg" style="margin-bottom:10px">${c.examples.map((e,i)=>`<button data-i="${i}" class="${i===exi?'on':''}">${e.title}</button>`).join('')}</div>`:''}
-    <div class="card" id="exbox"></div>
-    <div class="row"><button class="btn primary center" id="grade">채점 ✔</button><button class="btn center" id="regen">새 숫자로 🔁</button></div>
-    <div class="row"><button class="btn center" id="bk2">‹ ${g.name} 목록</button><button class="btn center" id="done" style="${r.done?'color:var(--green)':''}">${r.done?'✓ 완료 (해제)':'완료로 표시 ✓'}</button></div>
-    ${next?`<button class="btn center" id="next">다음 개념: ${next.name} ›</button>`:`<button class="btn center" id="home2">홈으로</button>`}
-  `;
-  const back=()=>go(()=>screenGroup(c.group));
-  document.getElementById('bk').onclick=back; document.getElementById('bk2').onclick=back;
-  if(next)document.getElementById('next').onclick=()=>go(()=>screenConcept(next.id)); else document.getElementById('home2').onclick=()=>go(screenHome);
-  app().querySelectorAll('#exseg button').forEach(b=>b.onclick=()=>{S.cex[id]=+b.dataset.i;screenConcept(id);});
-  const render=()=>{S.ex=c.examples[exi].gen();renderExample(S.ex);document.getElementById('grade').disabled=false;};
-  document.getElementById('regen').onclick=()=>{render();document.getElementById('exbox').scrollIntoView({behavior:'smooth',block:'start'});};
-  document.getElementById('grade').onclick=()=>gradeExample(id);
-  document.getElementById('done').onclick=()=>{const rr=cdb(id);rr.done=!rr.done;csave(id,rr);toast(rr.done?'완료로 표시했어요':'완료 해제');const y=window.scrollY;screenConcept(id);window.scrollTo(0,y);};
-  render();
-}
-function renderExample(ex){
-  const box=document.getElementById('exbox'); let h='';
-  if(ex.type==='table'){
-    h=`<div class="qtag" style="margin-bottom:8px">다음 빈칸을 채우시오 (${ex.rows.reduce((s,r)=>s+r.cells.filter(c=>!c.show).length,0)}칸)</div><div class="exwrap"><table class="ctab"><tr>${ex.head.map(x=>`<th>${x}</th>`).join('')}</tr>
-      ${ex.rows.map((r,ri)=>`<tr><th class="rl">${r.label}</th>${r.cells.map((cell,ci)=>`<td>${cell.show?(cell.text?cell.v:Nd(cell.v)):`<input inputmode="decimal" data-r="${ri}" data-c="${ci}" placeholder="?">`}</td>`).join('')}</tr>`).join('')}
-    </table></div>${ex.note?`<div class="hint">${ex.note}</div>`:''}<div id="exsol"></div>`;
-  }else if(ex.type==='ox'){
-    h=`<div class="exp" style="font-size:13.5px">${ex.intro}</div>${ex.items.map((it,i)=>`<div class="qitem" data-i="${i}"><b>${['①','②','③','④','⑤','⑥','⑦','⑧','⑨'][i]}</b> ${it.html}
-      <div class="oxb"><button data-ox="1">O</button><button data-ox="0">X</button></div><div class="sol" style="display:none"></div></div>`).join('')}`;
-  }else{
-    h=`<div class="exp" style="font-size:13.5px">${ex.intro}</div>${ex.items.map((it,i)=>`<div class="qitem" data-i="${i}"><b>${['①','②','③','④','⑤'][i]}</b> ${it.q}
-      <div class="qrow"><input inputmode="decimal" placeholder="답"><span style="color:var(--sub);font-size:13px;flex:none">${it.unit||''}</span></div><div class="sol" style="display:none"></div></div>`).join('')}`;
-  }
-  box.innerHTML=h;
-  box.querySelectorAll('.oxb button').forEach(b=>b.onclick=()=>{b.parentElement.querySelectorAll('button').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');});
-  box.querySelectorAll('input').forEach(inp=>inp.onkeydown=e=>{if(e.key==='Enter'){const all=[...box.querySelectorAll('input')];const k=all.indexOf(inp);if(k<all.length-1)all[k+1].focus();else inp.blur();}});
-}
-const near=(u,v)=>{if(u==null||u==='')return false;const x=parseFloat(String(u).replace(/,/g,''));if(isNaN(x))return false;return Math.abs(x-v)<=Math.max(0.011,Math.abs(v)*0.006);};
-function gradeExample(id){
-  const ex=S.ex, box=document.getElementById('exbox'); let n=0,w=0;
-  if(ex.type==='table'){
-    let solh='';
-    box.querySelectorAll('input').forEach(inp=>{
-      const cell=ex.rows[+inp.dataset.r].cells[+inp.dataset.c], ok=near(inp.value,cell.v);
-      n++; if(!ok)w++;
-      inp.classList.remove('ok','no'); inp.classList.add(ok?'ok':'no'); inp.readOnly=true;
-      solh+=`<div><span class="${ok?'cr':'wr'}">${ok?'○':'✕'}</span> ${ex.head[+inp.dataset.c+1]} · ${ex.rows[+inp.dataset.r].label}: <b>${Nd(cell.v)}</b>${ok?'':` (내 답 ${inp.value||'빈칸'})`}<br><span style="padding-left:18px">${cell.sol||''}</span></div>`;
-    });
-    document.getElementById('exsol').innerHTML=`<div class="sol">${solh}</div>`;
-  }else if(ex.type==='ox'){
-    box.querySelectorAll('.qitem').forEach((q,i)=>{
-      const it=ex.items[i], sel=q.querySelector('.oxb .sel'); const u=sel?sel.dataset.ox==='1':null; const ok=u===it.ans;
-      n++; if(!ok)w++;
-      q.querySelectorAll('.oxb button').forEach(b=>{b.disabled=true;const isAns=(b.dataset.ox==='1')===it.ans;if(isAns)b.classList.add('ok');else if(b.classList.contains('sel'))b.classList.add('no');});
-      const s=q.querySelector('.sol');s.style.display='';s.innerHTML=`<span class="${ok?'cr':'wr'}">${ok?'○ 정답':u===null?'✕ 미선택':'✕ 오답'}</span> · 정답 <b>${it.ans?'O':'X'}</b><br>${it.why}`;
-    });
-  }else{
-    box.querySelectorAll('.qitem').forEach((q,i)=>{
-      const it=ex.items[i], inp=q.querySelector('input'), ok=near(inp.value,it.ans);
-      n++; if(!ok)w++; inp.classList.add(ok?'ok':'no'); inp.readOnly=true;
-      const s=q.querySelector('.sol');s.style.display='';s.innerHTML=`<span class="${ok?'cr':'wr'}">${ok?'○ 정답':'✕ 오답'}</span> · 정답 <b>${Nd(it.ans)}${it.unit||''}</b><br>${it.why}`;
-    });
-  }
-  const r=cdb(id); r.n+=n; r.w+=w; csave(id,r);
-  document.getElementById('grade').disabled=true;
-  const sc=document.createElement('div');sc.className='exsc';sc.innerHTML=`<span class="${w?'':'gA'}" style="font-size:18px">${n-w} / ${n}</span><span style="color:var(--sub)">${w?'틀린 칸의 풀이를 확인한 뒤 "새 숫자로" 다시 풀어보세요':'전부 정답! 새 숫자로 한 번 더'}</span>`;
-  box.appendChild(sc);
-  if(w===0)toast('🎉 전부 정답!');
-}
-
-function screenDrillMenu(){
-  const card=t=>{const bp=bestPerProblem(t.id);
-    return `<button class="btn big" data-id="${t.id}"><div class="t">${t.name}</div><div class="d">${dec(t.ex)}${bp?`　·　최고 ${dec(bp.toFixed(1))}초/문제`:''}</div></button>`;};
-  app().innerHTML=`
-    <button class="back" id="bk">‹ 홈</button>
-    <h1>스킬 드릴</h1><div class="sub">한 유형을 반사적으로 나올 때까지</div>
-    <div class="sec-title">분수·곱셈 비교 (PSAT 핵심)</div>${TYPES.map(card).join('')}
-  `;
-  document.getElementById('bk').onclick=()=>go(screenHome);
-  app().querySelectorAll('button[data-id]').forEach(b=>b.onclick=()=>go(()=>screenSetup(b.dataset.id)));
-}
-
-function screenSetup(typeId){
-  const t=TYPE(typeId);
-  S.counts=S.counts||{};
-  const cur=S.counts[typeId]||t.def;
-  const opts=[Math.max(5,Math.round(t.def/2)),t.def,t.def*2];
-  app().innerHTML=`
-    <button class="back" id="bk">‹ 유형선택</button>
-    <h1>${t.name}</h1><div class="sub">${dec(t.ex)}</div>
-    <div class="card">
-      <div class="sec-title" style="margin-top:0">문제 수</div>
-      <div class="seg" id="seg">${opts.map(o=>`<button data-c="${o}" class="${o===cur?'on':''}">${o}문제</button>`).join('')}</div>
-      <div class="hint">목표시간: S ${(t.sec[0]*cur).toFixed(0)}초 · A ${(t.sec[1]*cur).toFixed(0)}초 · B ${(t.sec[2]*cur).toFixed(0)}초 · C ${(t.sec[3]*cur).toFixed(0)}초 (기준: 교재 등급표)</div>
-    </div>
-    ${PENALTY[typeId]?`<div class="hint" style="margin:-6px 4px 12px">⏱ 이 유형은 틀린 문제 1개당 <b style="color:var(--red)">+${PENALTY[typeId]}초</b>가 기록 시간에 더해지고, 끝나면 틀린 문제만 다시 풀 수 있어요.</div>`:''}
-    <button class="btn primary big center" id="start">시작 ▶</button>
-  `;
-  let count=cur;
-  document.getElementById('bk').onclick=()=>go(screenDrillMenu);
-  app().querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{
-    count=+b.dataset.c; S.counts[typeId]=count;
-    app().querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));
-    app().querySelector('.hint').innerHTML=`목표시간: S ${(t.sec[0]*count).toFixed(0)}초 · A ${(t.sec[1]*count).toFixed(0)}초 · B ${(t.sec[2]*count).toFixed(0)}초 · C ${(t.sec[3]*count).toFixed(0)}초 (기준: 교재 등급표)`;
-  });
-  document.getElementById('start').onclick=()=>{
-    const probs=[];for(let i=0;i<count;i++){const p=t.gen();p._sec=t.sec;p._type=t.name;p._id=t.id;probs.push(p);}
-    startSession(probs,{title:t.name,backTo:()=>screenSetup(typeId),typeId});
-  };
-}
-
-function screenComplexMenu(){
-  S.cx=S.cx||{count:20};
-  app().innerHTML=`
-    <button class="back" id="bk">‹ 홈</button>
-    <h1>복합 훈련</h1><div class="sub">분수 비교와 곱셈 비교를 무작위로 섞은 한 세트</div>
-    <div class="card"><div class="sec-title" style="margin-top:0">문제 수</div>
-      <div class="seg" id="seg">${[10,20,30].map(o=>`<button data-c="${o}" class="${o===S.cx.count?'on':''}">${o}문제</button>`).join('')}</div>
-      <div class="hint">⏱ 분수 비교 문제는 틀릴 때마다 +${PENALTY.fraccmp}초가 더해지고, 끝나면 틀린 문제만 다시 풀 수 있어요.</div>
-    </div>
-    <button class="btn primary big center" id="start">시작 ▶</button>
-  `;
-  document.getElementById('bk').onclick=()=>go(screenHome);
-  app().querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{S.cx.count=+b.dataset.c;app().querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));});
-  document.getElementById('start').onclick=startComplex;
-}
-function startComplex(){
-  const n=S.cx.count;
-  const probs=[];
-  for(let i=0;i<n;i++){const t=pick(TYPES);const p=t.gen();p._sec=t.sec;p._type=t.name;p._id=t.id;probs.push(p);}
-  startSession(probs,{title:'복합 훈련',backTo:screenComplexMenu,typeId:'complex_cmp'});
-}
-
-/* ================= 세션 진행 ================= */
-function startSession(problems,meta){
-  S.sess={problems,meta,i:0,wrong:[],correct:0,start:Date.now(),timer:null};
-  renderSession();
-  S.sess.timer=setInterval(updTimer,200);
-}
+/* ================= 공용 표시 ================= */
 function fmt(ms){const s=Math.floor(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
-function updTimer(){const e=document.getElementById('timer');if(e)e.textContent=fmt(Date.now()-S.sess.start);}
-function renderSession(){
-  const s=S.sess, p=s.problems[s.i], t=s.problems.length;
-  s._lock=false; // 새 문제 → 제출 잠금 해제
-  const pct=Math.round(s.i/t*100);
-  const qhtml=`<div class="qtag">${p._type}</div>`+ (p.kind==='frac'
-      ? `<div class="cmp">${frac(p.left.n,p.left.d)}<span class="qmark">?</span>${frac(p.right.n,p.right.d)}</div>`
-      : `<div class="cmp"><span class="mul">${dec(p.left.a)} × ${dec(p.left.b)}</span><span class="qmark">?</span><span class="mul">${dec(p.right.c)} × ${dec(p.right.d)}</span></div>`);
-  app().innerHTML=`
-    <div class="prog"><span>${s.i+1} / ${t}</span><span class="timer" id="timer">00:00</span>
-      <span><button class="back" id="quit" style="padding:0;font-size:14px">종료</button></span></div>
-    <div class="pbar"><div style="width:${pct}%"></div></div>
-    <div class="qbox" id="qbox">${qhtml}</div>
-    <div class="cmpbtns"><button class="cmpbtn" data-c="&lt;">&lt;</button><button class="cmpbtn" data-c="&gt;">&gt;</button></div>
-  `;
-  document.getElementById('quit').onclick=()=>finishSession(true);
-  app().querySelectorAll('.cmpbtn').forEach(b=>b.onpointerdown=ev=>{ev.preventDefault();submit(b.dataset.c);});
-  // 키보드: ← 또는 , = "<",  → 또는 . = ">"
-  document.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key===','||e.key==='<')submit('<');else if(e.key==='ArrowRight'||e.key==='.'||e.key==='>')submit('>');};
-}
 function frac(n,d){return `<span class="frac"><span class="n">${n}</span><span class="d">${d}</span></span>`;}
-function submit(val){
-  const s=S.sess; if(!s||s._lock)return; s._lock=true; // 중복 제출 방지
-  const p=s.problems[s.i];
-  const ok = val===p.answer;
-  if(ok)s.correct++;
-  else s.wrong.push({q:cmpText(p), your:val, correct:p.answer, p}); // p: 재도전용 원본 문제
-  if(p._id==='fraccmp'&&!s.meta.retry)recordFrac(p,ok,val); // 분수비교 통계 (재도전 제외)
-  const box=document.getElementById('qbox');
-  box.className='qbox '+(ok?'flash-ok':'flash-no');
-  // 짧은 피드백 후 다음
-  const delay=ok?150:650;
-  if(!ok){ // 오답이면 정답 잠깐 표시
-    const info=document.createElement('div');info.style.cssText='color:var(--red);font-weight:700;margin-top:10px;font-size:15px';
-    info.textContent='정답: '+p.answer;
-    box.appendChild(info);
-  }
-  setTimeout(()=>{
-    s.i++;
-    if(s.i>=s.problems.length)finishSession();
-    else renderSession();
-  },delay);
-}
-function cmpText(p){return p.kind==='frac'?`${p.left.n}/${p.left.d} ? ${p.right.n}/${p.right.d}`:`${dec(p.left.a)}×${dec(p.left.b)} ? ${dec(p.right.c)}×${dec(p.right.d)}`;}
-
-/* ================= 분수비교 풀이법 분석 ================= */
-// 각 풀이법의 "쉬움 점수(ease)": 그 방법으로 비교했을 때 두 값이 몇 % 벌어져 보이는지.
-// 많이 벌어질수록 어림으로 판단하기 쉬움 → 가장 큰 쪽을 추천.
-const FM={
-  dir:{k:'dir',name:'방향 즉시판단',short:'방향'},
-  lr:{k:'lr',name:'좌우 증감률 비교',short:'좌우'},
-  diff:{k:'diff',name:'차이 분수 (아바타)',short:'아바타'},
-  ud:{k:'ud',name:'상하 비교 (값 어림)',short:'상하'},
-  one:{k:'one',name:'1에서 빠지는 양 비교',short:'1−x'},
-};
-const BUCKETS=['<1%','1~3%','3~5%','5~10%','10%+'];
-function P(x){const v=x*100;const s=Math.abs(v)>=100?v.toFixed(0):v.toFixed(1);return dec(s.replace(/\.0$/,''))+'%';}
-const sgn=r=>(r>=0?'+':'−')+P(Math.abs(r));
-function fracGap(a,b,c,d){const v1=a/b,v2=c/d;return Math.abs(v1-v2)/Math.min(v1,v2)*100;}
-function gapBucket(g){return g<1?'<1%':g<3?'1~3%':g<5?'3~5%':g<10?'5~10%':'10%+';}
-function fracMethods(p){
-  const a=p.left.n,b=p.left.d,c=p.right.n,d=p.right.d;
-  const v1=a/b,v2=c/d, rightBig=v2>v1, win=rightBig?'오른쪽':'왼쪽';
-  const gap=fracGap(a,b,c,d);
-  const out=[];
-  if((c>=a&&d<=b)||(c<=a&&d>=b)){
-    const ar=(x,y)=>x===y?'같음':x<y?'↑':'↓';
-    out.push({...FM.dir,ease:999,text:`분자 ${a}→${c} (${ar(a,c)}) · 분모 ${b}→${d} (${ar(b,d)}) → 계산 없이 <b>${win}</b>이 큼`});
-  }else{
-    // 좌우: 분자 변화율 vs 분모 변화율
-    const rN=(c-a)/a, rD=(d-b)/b; let e=Math.abs(rN-rD)*100;
-    if(Math.max(Math.abs(rN),Math.abs(rD))>1)e*=0.5; // 100% 넘는 변화율은 어림이 어려움
-    out.push({...FM.lr,ease:e,text:`분자 ${a}→${c} (${sgn(rN)}) · 분모 ${b}→${d} (${sgn(rD)}) → ${rN>rD?(rN>=0?'분자가 더 많이 늘어':'분자가 덜 줄어'):(rD>=0?'분모가 더 많이 늘어':'분모가 덜 줄어')} <b>${win}</b>이 큼`});
-    // 아바타: 분자 큰 쪽에서 작은 쪽을 빼서 차이분수 vs 작은 쪽 분수
-    const [p1,q1,p2,q2]=c>a?[c,d,a,b]:[a,b,c,d]; // p1>p2, q1>q2
-    const df=(p1-p2)/(q1-q2), base=p2/q2, rel=Math.abs(df/base-1)*100;
-    const small=(p1-p2)<100&&(q1-q2)<100;
-    out.push({...FM.diff,ease:rel*(small?1:0.6),text:`차이 분수 ${p1-p2}/${q1-q2} ≈ ${P(df)} vs ${p2}/${q2} ≈ ${P(base)} → 차이분수가 ${df>base?'더 커서 분자 큰 쪽':'더 작아서 분자 작은 쪽'}인 <b>${win}</b>이 큼`});
-  }
-  // 상하: 각 분수 값을 어림
-  const BM=[[.25,'1/4'],[1/3,'1/3'],[.5,'1/2'],[2/3,'2/3'],[.75,'3/4'],[1,'1'],[1.5,'1.5'],[2,'2']];
-  const bm=BM.find(x=>(v1-x[0])*(v2-x[0])<0);
-  out.push({...FM.ud,ease:gap*(bm?1.8:1),text:`${a}/${b} ≈ ${P(v1)} · ${c}/${d} ≈ ${P(v2)}${bm?` (기준 ${bm[1]}을 사이에 두고 갈림)`:''} → <b>${win}</b>이 큼`});
-  // 1−x 또는 x−1
-  if(v1<1&&v2<1){
-    const m1=(b-a)/b,m2=(d-c)/d, rel=Math.abs(m1-m2)/Math.min(m1,m2)*100;
-    out.push({...FM.one,ease:rel*(Math.min(v1,v2)<.6?.5:1),text:`1에서 빠지는 양: 왼쪽 ${b-a}/${b} ≈ ${P(m1)} · 오른쪽 ${d-c}/${d} ≈ ${P(m2)} → 덜 빠지는 <b>${win}</b>이 큼`});
-  }else if(v1>1&&v2>1){
-    const m1=v1-1,m2=v2-1, rel=Math.abs(m1-m2)/Math.min(m1,m2)*100;
-    out.push({...FM.one,name:'분모→분자 증가율 비교',ease:rel*(Math.max(v1,v2)>2?.5:1),text:`분모→분자 증가율: 왼쪽 ${b}→${a} (${sgn(m1)}) · 오른쪽 ${d}→${c} (${sgn(m2)}) → 더 많이 늘어난 <b>${win}</b>이 큼`});
-  }
-  out.sort((x,y)=>y.ease-x.ease);
-  return {methods:out,best:out[0],gap,bucket:gapBucket(gap),win};
-}
-function adviceHTML(p){
-  const an=fracMethods(p);
-  const stars=e=>e>=999?'계산 불필요':e>=15?'쉬움':e>=5?'보통':'어려움';
-  return `<div class="adv">
-    <div class="gap">두 값 차이 <b>${dec(an.gap.toFixed(1))}%</b> (${an.bucket})</div>
-    ${an.methods.map((m,i)=>`<div class="m ${i===0?'best':''}">${i===0?'<span class="tag">추천</span>':''}<b>${m.name}</b> <span class="ez">· ${stars(m.ease)}</span><br>${m.text}</div>`).join('')}
-    ${an.best.ease<5?`<div class="m" style="border-left-color:var(--red)"><b>⚠ 어림으로는 어려운 문제</b><br>이 정도 차이는 모든 방법이 애매해요. 시간을 쓰더라도 통분·곱셈 비교(${p.left.n}×${p.right.d} vs ${p.right.n}×${p.left.d})로 확인하는 게 안전합니다.</div>`:''}
-  </div>`;
-}
-// 통계 누적: 차이 구간별 · 추천 풀이법별 시도/오답 수, 최근 오답 목록
-function recordFrac(p,ok,val){
-  const d=db(); const f=d.frac;
-  const an=fracMethods(p);
-  const bump=(o,k)=>{o[k]=o[k]||{n:0,w:0};o[k].n++;if(!ok)o[k].w++;};
-  bump(f.bucket,an.bucket); bump(f.method,an.best.k);
-  if(!ok){f.wrong.push({a:p.left.n,b:p.left.d,c:p.right.n,d:p.right.d,your:val,ts:Date.now()});if(f.wrong.length>100)f.wrong=f.wrong.slice(-100);}
-  save(d);
-}
-
-/* 오답 패널티: 유형별로 틀린 문제 1개당 더해지는 초. 일단 분수비교만. */
-const PENALTY={fraccmp:15};
-const penaltyFor=p=>PENALTY[p._id]||0;
-
-function finishSession(early){
-  const s=S.sess;clearInterval(s.timer);document.onkeydown=null;
-  const answered=s.i; // 실제로 푼 문제 수
-  if(early && answered===0){ go(s.meta.backTo); return; } // 하나도 안 풀고 종료 → 그냥 나감
-  const raw=(Date.now()-s.start)/1000;
-  const penalty=s.wrong.reduce((sum,w)=>sum+penaltyFor(w.p),0); // 틀린 문제 패널티 합
-  const elapsed=raw+penalty; // 패널티 포함 시간으로 채점·기록
-  const subset=s.problems.slice(0,answered); // 푼 문제만 채점 기준
-  const g=gradeOf(subset,elapsed);
-  const total=answered;
-  const rec={date:today(),ts:Date.now(),sec:Math.round(elapsed*10)/10,rawSec:Math.round(raw*10)/10,penalty,total,correct:s.correct,grade:g,partial:!!early};
-  const tid=s.meta.typeId;
-  const prevBest=bestPerProblem(tid);
-  let isPB=false;
-  if(!early && !s.meta.retry){ // 전체 완주(재도전 제외)만 정식 기록·최고기록으로 저장
-    saveSession(tid,rec);
-    const nowPer=elapsed/total;
-    isPB=(s.correct===total)&&(prevBest===null||nowPer<prevBest);
-  }
-  screenResult(rec,g,isPB,prevBest,s.wrong,s.meta,early);
-}
-// 틀린 문제만 모아 다시 풀기 (기록엔 저장하지 않음)
-function startRetry(wrong,meta){
-  const probs=wrong.map(w=>w.p);
-  startSession(probs,{title:'틀린 문제 다시 풀기',backTo:meta.backTo,typeId:meta.typeId,retry:true,round:(meta.round||0)+1});
-}
-
-function screenResult(rec,g,isPB,prevBest,wrong,meta,early){
-  const acc=Math.round(rec.correct/rec.total*100);
-  const per=dec((rec.sec/rec.total).toFixed(1));
-  const hasFrac=S.sess&&S.sess.problems.some(p=>p._id==='fraccmp');
-  app().innerHTML=`
-    <button class="back" id="bk">‹ 홈</button>
-    <h1>${meta.title}</h1>
-    ${early?`<div style="text-align:center;margin:-4px 0 10px"><span class="chip" style="background:var(--card2)">⏸ 중단 · 푼 ${rec.total}문제만 채점 (기록엔 미저장)</span></div>`:''}
-    ${meta.retry?`<div style="text-align:center;margin:-4px 0 10px"><span class="chip" style="background:var(--card2)">🔁 틀린 문제 재도전 ${meta.round}회차 · 기록엔 미저장</span></div>`:''}
-    <div class="grade g${g}">${g}</div>
-    ${isPB?`<div style="text-align:center;margin-bottom:12px"><span class="pb-tag">🎉 신기록! ${prevBest?dec(prevBest.toFixed(1))+'→':''}${per}초/문제</span></div>`:''}
-    <div class="grid3">
-      <div class="stat"><div class="n">${fmt(rec.sec*1000)}</div><div class="l">${rec.penalty?`걸린 시간 (실제 ${fmt(rec.rawSec*1000)})`:'걸린 시간'}</div></div>
-      <div class="stat"><div class="n">${acc}%</div><div class="l">정답률 (${rec.correct}/${rec.total})</div></div>
-      <div class="stat"><div class="n">${per}<span style="font-size:13px">초</span></div><div class="l">문제당</div></div>
-    </div>
-    ${rec.penalty?`<div class="muted" style="color:var(--red);margin-top:8px">⏱ 오답 패널티 +${rec.penalty}초 (분수 비교 틀린 ${wrong.filter(w=>penaltyFor(w.p)).length}문제 × ${PENALTY.fraccmp}초)</div>`:''}
-    ${wrong.length?`
-    <div class="card" id="retrycard" style="margin-top:12px;border:2px solid var(--yellow)">
-      <div style="font-weight:700;font-size:16px;margin-bottom:10px">틀린 문제 ${wrong.length}개만 다시 풀어볼까요?</div>
-      <div class="row" style="margin-bottom:0">
-        <button class="btn primary center" id="retry">네, 틀린 것만 🔁</button>
-        <button class="btn center" id="noretry">아니요</button>
-      </div>
-    </div>`:''}
-    ${wrong.length?`<div class="sec-title">틀린 문제 (${wrong.length})</div>${wrong.map(w=>`
-      <div class="wrong"><span class="q">${w.q}</span><span><span class="yr">내 답 ${w.your}</span> → <span class="cr">${w.correct}</span></span>${w.p._id==='fraccmp'?adviceHTML(w.p):''}</div>`).join('')}`:`<div class="muted" style="margin-top:16px">✅ 전부 정답!${meta.retry?' 틀린 문제를 모두 잡았어요 🎉':''}</div>`}
-    <div style="height:12px"></div>
-    <button class="btn ${wrong.length?'':'primary '}big center" id="again">${meta.retry?'새 세트 풀기 🔄':'다시 풀기 🔄'}</button>
-    ${hasFrac?`<button class="btn big center" id="fa">분수 비교 오답 분석 🔍</button>`:''}
-    <button class="btn big center" id="rec">이 유형 기록 보기 📈</button>
-    <button class="btn center" id="home">홈으로</button>
-  `;
-  document.getElementById('bk').onclick=()=>go(screenHome);
-  document.getElementById('home').onclick=()=>go(screenHome);
-  document.getElementById('again').onclick=()=>go(meta.backTo);
-  if(hasFrac)document.getElementById('fa').onclick=()=>go(screenFracAnalysis);
-  if(wrong.length){
-    document.getElementById('retry').onclick=()=>go(()=>startRetry(wrong,meta));
-    document.getElementById('noretry').onclick=()=>{document.getElementById('retrycard').remove();};
-  }
-  document.getElementById('rec').onclick=()=>go(()=>screenRecords(meta.typeId));
-  if(isPB)toast('🎉 신기록 달성!');
-}
 
 /* ================= 기록실 ================= */
 function screenRecords(focusId){
   const d=db();
-  const ids=Object.keys(d.records).filter(k=>d.records[k].length&&(TYPE(k)||SHEET_TYPE(k)||k.startsWith('complex_')));
-  const label=k=>k.startsWith('complex_')?'복합 훈련':(TYPE(k)?.name||SHEET_TYPE(k)?.name||k);
+  const ids=Object.keys(d.records).filter(k=>d.records[k].length&&(k==='fone'||TYPE(k)||SHEET_TYPE(k)||k.startsWith('complex_')));
+  const label=k=>k==='fone'?'분수 비교 하나씩':k.startsWith('complex_')?'복합 훈련(예전)':SHEET_TYPE(k)?SHEET_TYPE(k).name:TYPE(k)?TYPE(k).name+'(예전 드릴)':k;
   if(!ids.length){
-    app().innerHTML=`<button class="back" id="bk">‹ 홈</button><h1>기록실</h1><div class="muted" style="margin-top:40px">아직 기록이 없어요.<br>스킬 드릴을 한 번 풀어보세요!</div>`;
+    app().innerHTML=`<button class="back" id="bk">‹ 홈</button><h1>기록실</h1><div class="muted" style="margin-top:40px">아직 기록이 없어요.<br>답안지 연습이나 분수 비교 하나씩을 풀어보세요!</div>`;
     document.getElementById('bk').onclick=()=>go(screenHome);return;
   }
   const sel=focusId&&d.records[focusId]?focusId:ids[0];
@@ -939,69 +437,15 @@ function screenRecords(focusId){
       <div style="display:flex;align-items:center;gap:10px;margin:6px 0"><span class="g${g}" style="font-weight:800;width:20px">${g}</span>
       <div style="flex:1;background:var(--card2);border-radius:6px;height:16px;overflow:hidden"><div style="width:${w}%;height:100%;background:var(--yellow)"></div></div>
       <span style="width:36px;text-align:right;color:var(--sub);font-size:13px">${gd[g]}</span></div>`;}).join('')}</div>
-    ${sel==='fraccmp'||sel.startsWith('complex_')?`<button class="btn big center" id="fa" style="margin-top:6px">분수 비교 오답 분석 🔍</button>`:''}
     <div class="sec-title">데이터</div>
     <div class="row"><button class="btn center" id="exp">기록 내보내기 💾</button><button class="btn center" id="imp">불러오기 📂</button></div>
     <button class="btn center" id="clr" style="margin-top:10px;color:var(--red)">이 유형 기록 삭제</button>
   `;
   document.getElementById('bk').onclick=()=>go(screenHome);
-  const fa=document.getElementById('fa'); if(fa)fa.onclick=()=>go(screenFracAnalysis);
   app().querySelectorAll('.chip').forEach(c=>c.onclick=()=>go(()=>screenRecords(c.dataset.id)));
   document.getElementById('exp').onclick=exportData;
   document.getElementById('imp').onclick=importData;
   document.getElementById('clr').onclick=()=>{if(confirm(label(sel)+' 기록을 삭제할까요?')){const dd=db();delete dd.records[sel];save(dd);go(()=>screenRecords());}};
-}
-/* ================= 분수비교 오답 분석 화면 ================= */
-function screenFracAnalysis(){
-  const f=db().frac;
-  const tot=Object.values(f.bucket).reduce((s,x)=>s+x.n,0), totW=Object.values(f.bucket).reduce((s,x)=>s+x.w,0);
-  const back=`<button class="back" id="bk">‹ 뒤로</button><h1>분수 비교 분석</h1>`;
-  if(!tot){
-    app().innerHTML=back+`<div class="muted" style="margin-top:40px">아직 분수 비교 기록이 없어요.<br>스킬 드릴 → 분수 비교를 풀면 쌓입니다.</div>`;
-    document.getElementById('bk').onclick=()=>go(()=>screenRecords('fraccmp'));return;
-  }
-  const pct=(w,n)=>n?Math.round(w/n*100):0;
-  const bar=(lb,w,n)=>`<div class="bar"><span class="lb">${lb}</span><div class="tr"><div style="width:${pct(w,n)}%"></div></div><span class="nn">${w}/${n} · ${pct(w,n)}%</span></div>`;
-  const brows=BUCKETS.map(k=>({k,...(f.bucket[k]||{n:0,w:0})})).filter(r=>r.n);
-  const mrows=Object.keys(FM).map(k=>({k,name:FM[k].name,...(f.method[k]||{n:0,w:0})})).filter(r=>r.n);
-  // 인사이트: 시도 3회 이상인 구간/풀이법 중 오답률이 가장 높은 것
-  const avg=totW/tot; // 전체 오답률보다 높은 구간/풀이법만 약점으로 지적 (시도 3회 이상)
-  const worst=arr=>arr.filter(r=>r.n>=3&&r.w>0&&r.w/r.n>avg).sort((x,y)=>y.w/y.n-x.w/x.n)[0];
-  const wb=worst(brows), wm=worst(mrows);
-  const insights=[];
-  if(wb)insights.push(`두 값 차이가 <b>${wb.k}</b>인 문제를 가장 많이 틀려요 (${wb.n}문제 중 ${wb.w}개, ${pct(wb.w,wb.n)}%).`);
-  if(wm)insights.push(`<b>${wm.name}</b>이 가장 쉬운 문제에서 오답률이 높아요 (${pct(wm.w,wm.n)}%). 이 방법을 집중 연습해 보세요.`);
-  if(!insights.length)insights.push('데이터가 더 쌓이면 약점을 짚어드려요. (구간별 3문제 이상)');
-  const recent=f.wrong.slice(-15).reverse();
-  app().innerHTML=back+`
-    <div class="sub">차이 크기별·풀이법별로 어디서 틀리는지</div>
-    <div class="grid3">
-      <div class="stat"><div class="n">${tot}</div><div class="l">푼 문제</div></div>
-      <div class="stat"><div class="n">${totW}</div><div class="l">오답</div></div>
-      <div class="stat"><div class="n">${pct(totW,tot)}%</div><div class="l">오답률</div></div>
-    </div>
-    <div class="card" style="border:2px solid var(--yellow);line-height:1.6;font-size:14px">💡 ${insights.join('<br>')}</div>
-    <div class="sec-title">두 값 차이별 오답률</div>
-    <div class="card">${brows.map(r=>bar(r.k,r.w,r.n)).join('')}
-      <div class="hint">차이 = |왼쪽값 − 오른쪽값| ÷ 작은 값. 1% 미만은 실전에서도 계산이 필요한 구간이에요.</div></div>
-    <div class="sec-title">추천 풀이법별 오답률</div>
-    <div class="card">${mrows.map(r=>bar(FM[r.k].short,r.w,r.n)).join('')}
-      <div class="hint">각 문제마다 "가장 크게 벌어져 보이는" 풀이법을 추천법으로 분류했어요. 어떤 방법이 필요한 문제에서 자주 틀리는지 볼 수 있습니다.</div></div>
-    <div class="sec-title">풀이법 요약</div>
-    <div class="card" style="font-size:13px;line-height:1.6;color:var(--sub)">
-      <b style="color:var(--txt)">방향 즉시판단</b> 분자↑ 분모↓면 계산 없이 큼.<br>
-      <b style="color:var(--txt)">좌우 증감률</b> 분자 변화율 vs 분모 변화율. 분자가 더 많이 늘면 오른쪽이 큼.<br>
-      <b style="color:var(--txt)">차이 분수(아바타)</b> 큰 쪽에서 작은 쪽을 뺀 분수와 작은 쪽 분수를 비교. 분모가 비슷할 때 차이가 크게 보임.<br>
-      <b style="color:var(--txt)">상하 비교</b> 각 분수 값을 % 로 어림. 1/2·2/3·1 같은 기준을 사이에 두면 즉시 판단.<br>
-      <b style="color:var(--txt)">1에서 빠지는 양</b> 값이 1에 가까우면 (분모−분자)/분모 끼리 비교. 덜 빠지는 쪽이 큼. 1보다 크면 분모→분자 증가율로.
-    </div>
-    ${recent.length?`<div class="sec-title">최근 틀린 문제 (${recent.length}) · 추천 풀이</div>${recent.map(w=>{
-      const p={left:{n:w.a,d:w.b},right:{n:w.c,d:w.d}};const ans=(w.a*w.d>w.c*w.b)?'>':'<';
-      return `<div class="wrong"><span class="q">${w.a}/${w.b} ? ${w.c}/${w.d}</span><span><span class="yr">내 답 ${w.your}</span> → <span class="cr">${ans}</span></span>${adviceHTML(p)}</div>`;}).join('')}`:''}
-    <button class="btn center" id="clr" style="margin-top:10px;color:var(--red)">분석 데이터 초기화</button>
-  `;
-  document.getElementById('bk').onclick=()=>go(()=>screenRecords('fraccmp'));
-  document.getElementById('clr').onclick=()=>{if(confirm('분수 비교 분석 데이터를 모두 지울까요?')){const dd=db();dd.frac={bucket:{},method:{},wrong:[]};save(dd);go(screenFracAnalysis);}};
 }
 function chart(vals){
   if(vals.length<2)return `<div class="muted">데이터가 2개 이상 쌓이면 그래프가 표시됩니다.</div>`;
@@ -1085,7 +529,7 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator
       const r=await fetch(location.pathname.endsWith('/')?location.pathname+'index.html':location.pathname,{method:'HEAD',cache:'no-store'});
       const t=r.headers.get('etag')||r.headers.get('last-modified');
       if(t){if(tag===null)tag=t;else if(t!==tag){tag=t;
-        const home=!!document.getElementById('m1'); // 홈 화면이면 바로 새로고침, 아니면 알림만
+        const home=!!document.getElementById('m7'); // 홈 화면이면 바로 새로고침, 아니면 알림만
         if(home)location.reload();else toast('새 버전이 있어요 · 홈으로 나가면 적용돼요');}}
     }catch(_){}
     busy=false;
@@ -1095,7 +539,7 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator
   window.addEventListener("focus",check);
 })();
 </script>
-<script src="sync-config.js?v=20261201d"></script>
-<script type="module" src="sync.js?v=20261201d"></script>
+<script src="sync-config.js?v=20261203a"></script>
+<script type="module" src="sync.js?v=20261203a"></script>
 </body>
 </html>

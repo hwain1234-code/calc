@@ -1,0 +1,304 @@
+/* =====================================================================
+   분수 비교 하나씩
+   - 한 문제씩 < / > 를 고르고, 맞혀야 다음으로 넘어감 (틀리면 다시 고름)
+   - 맞히면 "암산으로 가장 계산이 적은 방법"을 단계별로 보여주고, 읽은 뒤 다음으로
+   - 최선의 방법 판정: 방법마다 머릿속 계산량(비용)을 어림해 가장 싼 것을 고른다
+       방향만 보기 · 쉬운 수로 가르기 · 차이 빼서 비교(아바타) · 1에서 빠지는 양 · 정수 부분 떼기 · 증가율 · 곱해서 비교
+   - 의존: 메인 스크립트의 app/go/db/save/saveSession/today/frac/dec/toast, sheet.js 의 gradeBySec
+   ===================================================================== */
+const FO_N=10;                 // 한 판 문제 수
+const FO_SEC=[7,10,12,15];     // 등급 기준(초/문제): 교재 분수비교 S·A·B·C
+const FO_M={dir:'방향만 보기',bm:'쉬운 수로 가르기',diff:'차이 빼서 비교',one:'1에서 빠지는 양',int:'정수 부분 떼기',rate:'증가율 비교',cross:'곱해서 비교'};
+const FO_BUCKETS=['<1%','1~3%','3~5%','5~10%','10%+'];
+const foBucket=g=>g<1?'<1%':g<3?'1~3%':g<5?'3~5%':g<10?'5~10%':'10%+';
+
+/* ---------- 숫자 표시 ---------- */
+const foDg=x=>String(Math.floor(Math.abs(x))).length;          // 자릿수
+const foDw=x=>[0,0.6,0.8,1.0,1.3,1.6][Math.min(foDg(x),5)];    // 자릿수에 따른 계산 부담
+const foSubC=(x,y)=>{const g=foDg(Math.max(x,y));return g<=2?0.25:g===3?0.35:0.5;}; // 뺄셈 한 번
+const foMulC=(x,y)=>0.45*foDg(x)*foDg(y);                       // 곱셈 한 번(정확히)
+const foR1=x=>Math.round(x*10)/10;
+const foN=x=>{const v=foR1(x);return dec(Number.isInteger(v)?String(v):v.toFixed(1));};
+const foEq=x=>Math.abs(x-foR1(x))>1e-9?'≈':'=';
+const foBig=x=>x.toLocaleString('en-US');
+const foFt=(n,d)=>`${n}/${d}`;
+const foPv=v=>v<1?dec((v*100).toFixed(1).replace(/\.0$/,''))+'%':dec(v.toFixed(2).replace(/0$/,'').replace(/\.0$/,''));
+const foSgP=r=>(r>=0?'+':'−')+dec((Math.abs(r)*100).toFixed(1).replace(/\.0$/,''))+'%';
+const foSym=s=>s==='>'?'&gt;':'&lt;';
+const foJ=(w,a,b)=>{const ch=w.charCodeAt(w.length-1);return w+((ch>=0xAC00&&ch<=0xD7A3&&(ch-0xAC00)%28)?a:b);}; // 받침에 맞는 조사
+
+/* ---------- 쉬운 수(기준값) 목록: 값, 표시, 분모에 하는 계산, 계산 부담 ---------- */
+const FO_BMK=(()=>{const L=[];const add=(v,label,op,rc)=>L.push({v,label,op,rc});
+  add(1,'1',{t:'one'},0.3);
+  add(1/2,'1/2',{t:'div',k:2},1.0);
+  for(let k=1;k<=9;k++){if(k===5)continue;add(k/10,`${k*10}%`,{t:'mul',m:k/10},k===1?1.0:1.3);}
+  add(1/4,'1/4',{t:'div',k:4},1.3);add(3/4,'3/4',{t:'divmul',k:4,m:3},1.7);
+  add(1/3,'1/3',{t:'div',k:3},1.4);add(2/3,'2/3',{t:'divmul',k:3,m:2},1.8);
+  [5,15,35,45,55,65,85,95].forEach(q=>add(q/100,`${q}%`,{t:'mul',m:q/100},2.0));
+  for(let k=11;k<=19;k++){if(k===15)continue;add(k/10,String(k/10),{t:'mul',m:k/10},1.5);}
+  add(1.5,'1.5',{t:'mul',m:1.5},1.4);add(1.25,'1.25',{t:'mul',m:1.25},1.6);
+  for(let m=2;m<=20;m++){add(m,String(m),{t:'mul',m},m===2?0.9:m<=9?1.3:1.5);if(m<=10)add(m+0.5,String(m+0.5),{t:'mul',m:m+0.5},1.6);}
+  return L;})();
+const foOpExpr=(d,op)=>op.t==='div'?`${d}÷${op.k}`:op.t==='divmul'?`${d}÷${op.k}×${op.m}`:`${d}×${dec(String(op.m))}`;
+const foOpName=op=>op.t==='div'?`÷${op.k}`:op.t==='divmul'?`÷${op.k}×${op.m}`:op.t==='one'?'분자·분모 비교':`×${dec(String(op.m))}`;
+/* 한 분수를 기준값과 비교하는 한 줄 */
+function foBmLine(n,d,b,lab){
+  const L=lab?`${lab} `:'';
+  if(b.op.t==='one')return n===d?`${L}${foFt(n,d)}: 분자 = 분모 → <b>정확히 1</b>`:`${L}${foFt(n,d)}: 분자 ${n} ${n>d?'&gt;':'&lt;'} 분모 ${d} → 1 ${n>d?'넘음':'안 됨'}`;
+  const dr=d*b.v;
+  if(Math.abs(n-dr)<1e-9)return `${L}${foFt(n,d)}: ${foOpExpr(d,b.op)} = ${foN(dr)} → 분자와 같음 → <b>정확히 ${b.label}</b>`;
+  const up=n>dr;
+  return `${L}${foFt(n,d)}: ${foOpExpr(d,b.op)} ${foEq(dr)} ${foN(dr)} → ${n} ${up?'&gt;':'&lt;'} ${foN(dr)} → <b>${b.label} ${up?'넘음':'안 됨'}</b>`;
+}
+/* 두 분수 사이에 있는 쉬운 수 중 계산이 가장 싼 것 */
+function foBmCompare(n1,d1,n2,d2,lab1,lab2){
+  let best=null;
+  for(const b of FO_BMK){
+    const x1=d1*b.v,x2=d2*b.v,s1=n1-x1,s2=n2-x2;
+    // 동점에 가까우면 제외. 소수 한 자리로 딱 떨어지는 계산이면 0.3, 아니면(÷3 등) 0.6 이상 차이 나야 인정
+    const ex=x=>Math.abs(x*10-Math.round(x*10))<1e-6;
+    const g1=ex(x1)?0.3:0.6,g2=ex(x2)?0.3:0.6;
+    const z1=Math.abs(s1)<1e-9,z2=Math.abs(s2)<1e-9; // 한쪽이 기준값과 정확히 같은 경우도 사용
+    let bigger;
+    if(z1&&!z2&&Math.abs(s2)>=g2)bigger=s2>0?2:1;
+    else if(z2&&!z1&&Math.abs(s1)>=g1)bigger=s1>0?1:2;
+    else if(s1*s2<0&&Math.abs(s1)>=g1&&Math.abs(s2)>=g2)bigger=s1>0?1:2;
+    else continue;
+    const dw=x=>(x===10||x===100||x===1000||x===10000)?0.3:foDw(x); // 분모가 10·100·1000이면 곱셈이 거의 없음
+    const cost=b.op.t==='one'?0.6:b.rc*(dw(d1)+dw(d2));
+    if(!best||cost<best.cost)best={cost,b,bigger};
+  }
+  if(!best)return null;
+  best.lines=[foBmLine(n1,d1,best.b,lab1),foBmLine(n2,d2,best.b,lab2)];
+  return best;
+}
+/* 두 분수(보통 작은 수)끼리의 비교: 방향 → 쉬운 수 → 곱셈 중 가장 싼 것. bigger: 1 또는 2 */
+function foInner(n1,d1,n2,d2,lab1,lab2){
+  const C=[];
+  const v1=n1/d1,v2=n2/d2;
+  if((n1>=n2&&d1<=d2)||(n1<=n2&&d1>=d2)){
+    const big=v1>v2?1:2;
+    C.push({cost:0.1,bigger:big,lines:[`${lab1} ${foFt(n1,d1)} vs ${lab2} ${foFt(n2,d2)}: 분자는 ${foJ(big===1?lab1:lab2,'이','가')} 크거나 같고 분모는 작거나 같음 → <b>${foJ(big===1?lab1:lab2,'이','가')} 큼</b>`]});
+  }
+  const bm=foBmCompare(n1,d1,n2,d2,lab1,lab2);if(bm)C.push(bm);
+  C.push({cost:foMulC(n1,d2)+foMulC(n2,d1),bigger:n1*d2>n2*d1?1:2,
+    lines:[`${lab1} vs ${lab2}: ${n1}×${d2} = ${foBig(n1*d2)} vs ${n2}×${d1} = ${foBig(n2*d1)} → <b>${foJ(n1*d2>n2*d1?lab1:lab2,'이','가')} 큼</b>`]});
+  C.sort((x,y)=>x.cost-y.cost);
+  return C[0];
+}
+
+/* ---------- 최선의 방법 판정 ---------- */
+function foSolve(a,b,c,d){
+  const v1=a/b,v2=c/d;if(v1===v2)return null;
+  const leftBig=v1>v2,win=leftBig?'왼쪽':'오른쪽',lose=leftBig?'오른쪽':'왼쪽',sym=leftBig?'>':'<';
+  const gap=Math.abs(v1-v2)/Math.min(v1,v2)*100;
+  const M=[];
+  const isDir=(a>=c&&b<=d)||(a<=c&&b>=d);
+  // 1) 방향
+  if(isDir){
+    const ar=(x,y)=>x===y?'같음':x<y?'커짐':'작아짐';
+    M.push({k:'dir',cost:0,ok:true,
+      why:'분자가 큰 쪽이 분모는 작거나 같아요. 계산할 필요가 없습니다.',
+      steps:[`왼쪽 → 오른쪽: 분자 ${a} → ${c} (${ar(a,c)}), 분모 ${b} → ${d} (${ar(b,d)})`,`분자가 크고 분모가 작은(또는 같은) <b>${win}이 큼</b>`],
+      short:'분자·분모의 방향만 봐도 끝'});
+  }
+  // 2) 쉬운 수로 가르기
+  const bm=foBmCompare(a,b,c,d,'왼쪽','오른쪽');
+  if(bm)M.push({k:'bm',cost:bm.cost,ok:(bm.bigger===1)===leftBig,
+    why:`두 분수가 쉬운 수 <b>${bm.b.label}</b> 기준으로 위아래로 갈려요. 분모에 ${foOpName(bm.b.op)}만 해서 분자와 비교하면 끝.`,
+    steps:[...bm.lines,`${bm.b.label} 기준으로 비교하면 → <b>${win}이 큼</b>`],
+    short:`기준 ${bm.b.label}: ${foOpName(bm.b.op)} 두 번`});
+  if(!isDir){
+    // 3) 차이 빼서 비교: 큰 쪽 = 작은 쪽 + (차이 분자)/(차이 분모)
+    const [p1,q1,p2,q2,bigS,smallS]=a>c?[a,b,c,d,'왼쪽','오른쪽']:[c,d,a,b,'오른쪽','왼쪽'];
+    const dn=p1-p2,dd=q1-q2;
+    const inn=foInner(dn,dd,p2,q2,'얹은 부분','원래 분수');
+    const addBig=inn.bigger===1; // 얹은 비율이 원래보다 높은가
+    M.push({k:'diff',cost:foSubC(p1,p2)+foSubC(q1,q2)+0.4+inn.cost,ok:addBig===(bigS===win),
+      why:`분자·분모가 모두 ${bigS}이 커요. ${bigS}(${foFt(p1,q1)})은 ${smallS}(${foFt(p2,q2)})에 <b>${dn}/${dd}</b>만큼을 더 얹은 것. 얹은 비율이 원래 분수보다 높으면 커지고, 낮으면 작아져요.`,
+      steps:[`차이: 분자 ${p1}−${p2} = ${dn}, 분모 ${q1}−${q2} = ${dd} → 얹은 부분 ${foFt(dn,dd)}`,...inn.lines,
+        `얹은 비율이 원래 분수보다 ${addBig?'높으니':'낮으니'} ${bigS}이 ${addBig?'커짐':'작아짐'} → <b>${win}이 큼</b>`],
+      short:`얹은 부분 ${foFt(dn,dd)}(≈${foPv(dn/dd)}) vs 원래 ${foFt(p2,q2)}(≈${foPv(p2/q2)})`});
+    // 4) 1에서 빠지는 양 (둘 다 1/2 ~ 1 사이)
+    if(v1<1&&v2<1&&Math.min(v1,v2)>=0.5){
+      const e1=b-a,e2=d-c;
+      const inn1=foInner(e1,b,e2,d,'왼쪽 빠짐','오른쪽 빠짐');
+      const leftMoreMissing=inn1.bigger===1;
+      M.push({k:'one',cost:foSubC(a,b)+foSubC(c,d)+0.3+inn1.cost,ok:leftMoreMissing!==leftBig,
+        why:'두 분수 모두 1에 가까워요. 1에서 얼마나 빠지는지(분모−분자)를 보면 숫자가 작아집니다. 덜 빠지는 쪽이 큰 분수.',
+        steps:[`왼쪽 ${foFt(a,b)}: 1에서 ${foFt(e1,b)} 빠짐`,`오른쪽 ${foFt(c,d)}: 1에서 ${foFt(e2,d)} 빠짐`,...inn1.lines,`덜 빠지는 <b>${win}이 큼</b>`],
+        short:`빠지는 양 ${foFt(e1,b)} vs ${foFt(e2,d)}`});
+    }
+    // 5) 정수 부분 떼기 (둘 다 1 넘고 정수 부분이 같을 때)
+    const k1=Math.floor(v1),k2=Math.floor(v2);
+    if(k1>=1&&k1===k2){
+      const k=k1,r1=a-k*b,r2=c-k*d;
+      const inn2=foInner(r1,b,r2,d,'왼쪽 나머지','오른쪽 나머지');
+      const mc=k===1?0:(k===2?0.9:1.3)*(foDw(b)+foDw(d));
+      M.push({k:'int',cost:mc+foSubC(a,k*b)+foSubC(c,k*d)+0.3+inn2.cost,ok:(inn2.bigger===1)===leftBig,
+        why:`둘 다 ${k}배는 넘어요. ${k}를 떼고 남은 부분끼리만 비교하면 숫자가 작아집니다.`,
+        steps:[`왼쪽: ${a} − ${k===1?b:`${b}×${k}`} = ${r1} → 나머지 ${foFt(r1,b)}`,`오른쪽: ${c} − ${k===1?d:`${d}×${k}`} = ${r2} → 나머지 ${foFt(r2,d)}`,...inn2.lines,`나머지가 큰 <b>${win}이 큼</b>`],
+        short:`${k}를 떼고 ${foFt(r1,b)} vs ${foFt(r2,d)}`});
+    }
+    // 6) 증가율 비교 (왼쪽 → 오른쪽)
+    const rN=(c-a)/a,rD=(d-b)/b;
+    // 증가율은 나눗셈 두 번. 두 증가율이 비슷할수록(상대 차이가 작을수록) 정밀하게 계산해야 해서 비용이 커짐
+    const need=Math.abs(rN-rD)/Math.max(Math.abs(rN),Math.abs(rD),0.01);
+    M.push({k:'rate',cost:foSubC(a,c)+foSubC(b,d)+1.8*(foDw(a)+foDw(b))+0.3+(need<0.05?4:need<0.1?2:need<0.2?0.8:0)+(Math.max(Math.abs(rN),Math.abs(rD))>0.5?2:0),ok:(rN>rD)===!leftBig,
+      why:'왼쪽에서 오른쪽으로 갈 때 분자가 몇 % 변했는지, 분모가 몇 % 변했는지 비교해요.',
+      steps:[`분자 ${a} → ${c}: ${c-a>=0?'+':'−'}${Math.abs(c-a)} (약 ${foSgP(rN)})`,`분모 ${b} → ${d}: ${d-b>=0?'+':'−'}${Math.abs(d-b)} (약 ${foSgP(rD)})`,
+        `${rN>rD?(rN>=0?'분자가 더 많이 늘어':'분자가 덜 줄어'):(rD>=0?'분모가 더 많이 늘어':'분모가 덜 줄어')} → <b>${win}이 큼</b>`],
+      short:`분자 ${foSgP(rN)} vs 분모 ${foSgP(rD)}`});
+  }
+  // 7) 곱해서 비교 (항상 가능, 가장 확실하지만 계산이 많음)
+  M.push({k:'cross',cost:foMulC(a,d)+foMulC(c,b),ok:(a*d>c*b)===leftBig,
+    why:'쉬운 기준도 없고 차이도 작아서, 확실히 하려면 엇갈려 곱해야 해요. 실전에서는 시간이 많이 드는 문제라 다른 문제부터 푸는 것도 방법입니다.',
+    steps:[`왼쪽 분자 × 오른쪽 분모: ${a}×${d} = ${foBig(a*d)}`,`오른쪽 분자 × 왼쪽 분모: ${c}×${b} = ${foBig(c*b)}`,`${a*d>c*b?'왼쪽':'오른쪽'} 곱이 더 큼 → <b>${win}이 큼</b>`],
+    short:`${foBig(a*d)} vs ${foBig(c*b)}`});
+  const ms=M.filter(m=>m.ok).sort((x,y)=>x.cost-y.cost);
+  return {methods:ms,best:ms[0],gap,bucket:foBucket(gap),win,lose,sym,v1,v2};
+}
+const foCostLabel=c=>c<=0.5?'계산 없음':c<=3?'계산 적음':c<=5?'계산 보통':'계산 많음';
+function foExplainHTML(an){
+  const m=an.best,alts=an.methods.slice(1,4);
+  return `<div class="fo-exp">
+    <div class="fo-vals">왼쪽 ≈ ${foPv(an.v1)} · 오른쪽 ≈ ${foPv(an.v2)} · 차이 ${dec(an.gap.toFixed(1))}%</div>
+    <div class="fo-best"><span class="fo-tag">최선</span>${FO_M[m.k]} <span class="fo-ez">${foCostLabel(m.cost)}</span></div>
+    <div class="fo-why">${m.why}</div>
+    <ol class="fo-steps">${m.steps.map(s=>`<li>${s}</li>`).join('')}</ol>
+    <div class="fo-con">답: 왼쪽 <b>${foSym(an.sym)}</b> 오른쪽</div>
+    ${alts.length?`<details class="fo-alt"><summary>다른 방법 ${alts.length}개 보기</summary>${alts.map(x=>`<div class="fo-alti"><b>${FO_M[x.k]}</b> <span class="fo-ez">${foCostLabel(x.cost)}</span><br>${x.short}</div>`).join('')}</details>`:''}
+  </div>`;
+}
+
+/* ---------- 문제 만들기: 값 차이를 근소(35%)·보통(40%)·넉넉(25%)으로 섞음 ---------- */
+function foGen(){
+  for(let t=0;t<300;t++){
+    const r=Math.random();const dig=r<.15?2:r<.85?3:4;
+    const b=R(dig===2?20:dig===3?100:1000,dig===2?99:dig===3?999:9999);
+    const v=Math.random()<.85?0.12+Math.random()*0.83:1.05+Math.random()*3.4;
+    const a=Math.round(v*b);if(a<5)continue;
+    const q=Math.random();const g=(q<.35?0.5+Math.random()*2.5:q<.75?3+Math.random()*5:8+Math.random()*12)/100;
+    const v2=(a/b)*(Math.random()<.5?1+g:1/(1+g));
+    const u=(0.03+Math.random()*0.42)*(Math.random()<.5?1:-1);
+    const d=Math.max(12,Math.round(b*(1+u)));const c=Math.round(v2*d);
+    if(c<5||a*d===c*b)continue;
+    const real=Math.abs(a/b-c/d)/Math.min(a/b,c/d)*100;if(real<0.3||real>25)continue;
+    const P=Math.random()<.5?{a:c,b:d,c:a,d:b}:{a,b,c,d};
+    P.ans=P.a*P.d>P.c*P.b?'>':'<';
+    P.an=foSolve(P.a,P.b,P.c,P.d);if(!P.an||!P.an.best)continue;
+    return P;
+  }
+  return null;
+}
+
+/* ---------- 저장 ---------- */
+function foDb(){const d=db();d.fone=d.fone||{method:{},bucket:{},wrong:[]};d.fone.method=d.fone.method||{};d.fone.bucket=d.fone.bucket||{};d.fone.wrong=d.fone.wrong||[];return d;}
+function foRecord(p,ok,t){
+  const d=foDb(),f=d.fone;
+  const bump=(o,k)=>{o[k]=o[k]||{n:0,w:0};o[k].n++;if(!ok)o[k].w++;};
+  bump(f.method,p.an.best.k);bump(f.bucket,p.an.bucket);
+  if(!ok){f.wrong.push({a:p.a,b:p.b,c:p.c,d:p.d,t:Math.round(t*10)/10,ts:Date.now()});if(f.wrong.length>60)f.wrong=f.wrong.slice(-60);}
+  save(d);
+}
+
+/* ---------- 화면: 시작 · 통계 ---------- */
+function screenFracOne(){
+  const f=foDb().fone;
+  const tot=Object.values(f.bucket).reduce((s,x)=>s+x.n,0),totW=Object.values(f.bucket).reduce((s,x)=>s+x.w,0);
+  const recs=(db().records.fone||[]);const avgT=recs.length?recs.reduce((s,r)=>s+r.sec,0)/recs.reduce((s,r)=>s+r.total,0):null;
+  const pct=(w,n)=>n?Math.round((n-w)/n*100):0;
+  const bar=(lb,o)=>`<div class="bar"><span class="lb" style="width:118px">${lb}</span><div class="tr"><div style="width:${pct(o.w,o.n)}%;background:var(--green)"></div></div><span class="nn">${o.n-o.w}/${o.n} · ${pct(o.w,o.n)}%</span></div>`;
+  const mrows=Object.keys(FO_M).filter(k=>f.method[k]&&f.method[k].n);
+  const brows=FO_BUCKETS.filter(k=>f.bucket[k]&&f.bucket[k].n);
+  const recent=f.wrong.slice(-8).reverse();
+  app().innerHTML=`
+    <button class="back" id="bk">‹ 홈</button>
+    <h1>🎯 분수 비교 하나씩</h1>
+    <div class="sub">한 문제씩 고르고, 맞히면 암산으로 가장 빠른 풀이를 읽고 넘어가요</div>
+    <button class="btn primary big center" id="go">시작 ▶ ${FO_N}문제</button>
+    ${tot?`<div class="grid3">
+      <div class="stat"><div class="n">${tot}</div><div class="l">푼 문제</div></div>
+      <div class="stat"><div class="n">${pct(totW,tot)}%</div><div class="l">첫 시도 정답률</div></div>
+      <div class="stat"><div class="n">${avgT==null?'-':dec(avgT.toFixed(1))}<span style="font-size:12px">${avgT==null?'':'초'}</span></div><div class="l">평균 판단</div></div>
+    </div>
+    <div class="sec-title">최선의 방법별 첫 시도 정답률</div>
+    <div class="card">${mrows.map(k=>bar(FO_M[k],f.method[k])).join('')}
+      <div class="hint">문제마다 "가장 계산이 적은 방법"으로 분류했어요. 정답률이 낮은 방법이 지금 약한 풀이입니다.</div></div>
+    <div class="sec-title">두 값 차이별 첫 시도 정답률</div>
+    <div class="card">${brows.map(k=>bar(k,f.bucket[k])).join('')}</div>
+    ${recent.length?`<div class="sec-title">최근 틀린 문제 · 눌러서 풀이 보기</div>
+      <div class="card">${recent.map((w,i)=>`<div class="fo-item" data-w="${i}"><span>${w.a}/${w.b} ? ${w.c}/${w.d}</span><span class="muted" style="padding:0">${FO_M[(foSolve(w.a,w.b,w.c,w.d)||{best:{k:'cross'}}).best.k]}</span></div><div class="fo-more" id="fw${i}" style="display:none"></div>`).join('')}</div>`:''}
+    <button class="btn center" id="clr" style="margin-top:10px;font-size:13px;color:var(--sub)">통계 초기화</button>`
+    :`<div class="card" style="font-size:14px;line-height:1.7">
+      <b>이렇게 진행돼요</b><br>
+      · 두 분수 사이에 들어갈 &lt; / &gt; 를 누릅니다. 틀리면 다시 골라야 넘어가요.<br>
+      · 맞히면 그 문제를 <b>가장 계산 적게</b> 판단하는 방법이 단계별로 나와요. 쉬운 수(1/2, 1/3, 60% …)로 가르기, 차이만 빼서 비교하기, 1에서 빠지는 양 보기 등.<br>
+      · 첫 번째로 누른 답과 시간이 기록되고, 방법별·차이별 정답률이 쌓입니다.</div>`}
+  `;
+  document.getElementById('bk').onclick=()=>go(screenHome);
+  document.getElementById('go').onclick=()=>go(startFracOne);
+  app().querySelectorAll('[data-w]').forEach(el=>el.onclick=()=>{const w=recent[+el.dataset.w];const box=document.getElementById('fw'+el.dataset.w);
+    if(box.style.display==='none'){const an=foSolve(w.a,w.b,w.c,w.d);box.innerHTML=an?foExplainHTML(an):'';box.style.display='';}else box.style.display='none';});
+  const clr=document.getElementById('clr');if(clr)clr.onclick=()=>{if(!confirm('분수 비교 하나씩 통계(방법별·차이별·틀린 문제)를 지울까요? 기록실 기록은 남아요.'))return;const d=db();d.fone={method:{},bucket:{},wrong:[]};save(d);screenFracOne();};
+}
+
+/* ---------- 화면: 한 문제씩 ---------- */
+function startFracOne(){
+  const probs=[];while(probs.length<FO_N){const p=foGen();if(p&&!probs.some(x=>x.a===p.a&&x.b===p.b&&x.c===p.c&&x.d===p.d))probs.push(p);}
+  S.fo={probs,i:0,res:[]};renderFracOne();
+}
+function renderFracOne(){
+  const s=S.fo,p=s.probs[s.i],n=s.probs.length,last=s.i===n-1;
+  s.t0=performance.now();s.first=null;s.done=false;
+  app().innerHTML=`
+    <div class="prog"><span>분수 비교 · ${s.i+1} / ${n}</span><span></span><button class="back" id="quit" style="padding:0;font-size:14px">나가기</button></div>
+    <div class="pbar"><div style="width:${Math.round(s.i/n*100)}%"></div></div>
+    <div class="qbox" id="qbox"><div class="cmp fo-cmp">${frac(p.a,p.b)}<span class="qmark" id="qm">?</span>${frac(p.c,p.d)}</div></div>
+    <div class="cmpbtns" id="btns"><button class="cmpbtn" data-c="<">&lt;</button><button class="cmpbtn" data-c=">">&gt;</button></div>
+    <div id="fofb"></div>`;
+  document.getElementById('quit').onclick=()=>{if(s.i===0&&!s.first||confirm('그만할까요? 지금까지 푼 문제의 통계는 남고, 한 판 기록은 저장되지 않아요.'))go(screenFracOne);};
+  const fb=document.getElementById('fofb'),box=document.getElementById('qbox');
+  app().querySelectorAll('.cmpbtn').forEach(btn=>btn.onclick=()=>{
+    if(s.done||btn.disabled)return;
+    const val=btn.dataset.c,ok=val===p.ans,t=(performance.now()-s.t0)/1000;
+    if(s.first===null){s.first={ok,t};foRecord(p,ok,t);s.res.push({p,ok,t});}
+    box.classList.remove('flash-ok','flash-no');void box.offsetWidth;box.classList.add(ok?'flash-ok':'flash-no');
+    if(!ok){btn.disabled=true;btn.classList.add('fo-x');fb.innerHTML=`<div class="fo-no">✕ 아니에요. 다시 골라 보세요</div>`;return;}
+    s.done=true;btn.classList.add('fo-o');app().querySelectorAll('.cmpbtn').forEach(b=>b.disabled=true);
+    document.getElementById('qm').innerHTML=foSym(p.ans);document.getElementById('qm').classList.add('fo-qok');
+    fb.innerHTML=`<div class="fo-ok">${s.first.ok?'✔ 정답':'✔ 두 번째에 정답'} · 판단 ${dec(s.first.t.toFixed(1))}초</div>${foExplainHTML(p.an)}
+      <button class="btn primary big center" id="next" style="margin-top:12px">${last?'결과 보기 ▶':'다음 ▶'}</button>`;
+    document.getElementById('next').onclick=()=>{if(last)finishFracOne();else{s.i++;go(renderFracOne);}};
+    setTimeout(()=>fb.scrollIntoView({behavior:'smooth',block:'start'}),60);
+  });
+}
+function finishFracOne(){
+  const s=S.fo,n=s.res.length;
+  const sec=s.res.reduce((x,r)=>x+r.t,0),correct=s.res.filter(r=>r.ok).length;
+  const g=gradeBySec(FO_SEC,n,sec);
+  const prevBest=bestPerProblem('fone');
+  saveSession('fone',{date:today(),ts:Date.now(),sec:Math.round(sec*10)/10,total:n,correct,grade:g,partial:false,mode:'fone'});
+  const isPB=correct===n&&(prevBest===null||sec/n<prevBest);
+  app().innerHTML=`
+    <button class="back" id="bk">‹ 분수 비교 하나씩</button>
+    <h1>분수 비교 · ${n}문제</h1>
+    <div class="grade g${g}">${g}</div>
+    ${isPB?`<div style="text-align:center;margin-bottom:12px"><span class="pb-tag">🎉 신기록! ${dec((sec/n).toFixed(1))}초/문제</span></div>`:''}
+    <div class="grid3">
+      <div class="stat"><div class="n">${correct}/${n}</div><div class="l">첫 시도 정답</div></div>
+      <div class="stat"><div class="n">${dec((sec/n).toFixed(1))}<span style="font-size:12px">초</span></div><div class="l">평균 판단</div></div>
+      <div class="stat"><div class="n">${s.res.filter(r=>r.p.an.best.k==='diff').length}</div><div class="l">차이 빼기가 최선</div></div>
+    </div>
+    <div class="hint" style="text-align:center">등급은 첫 번째로 누를 때까지의 시간 기준 · S ${FO_SEC[0]}초/문제</div>
+    <div class="sec-title">문제별 · 눌러서 풀이 다시 보기</div>
+    <div class="card">${s.res.map((r,i)=>`<div class="fo-item" data-r="${i}"><span>${r.ok?'<span style="color:var(--green)">✔</span>':'<span style="color:var(--red)">✕</span>'} ${r.p.a}/${r.p.b} ${foSym(r.p.ans)} ${r.p.c}/${r.p.d}</span><span class="muted" style="padding:0">${dec(r.t.toFixed(1))}초 · ${FO_M[r.p.an.best.k]}</span></div><div class="fo-more" id="fr${i}" style="display:none"></div>`).join('')}</div>
+    <button class="btn primary big center" id="again">한 판 더 ↻</button>
+    <button class="btn center" id="home">홈으로</button>`;
+  document.getElementById('bk').onclick=()=>go(screenFracOne);
+  document.getElementById('home').onclick=()=>go(screenHome);
+  document.getElementById('again').onclick=()=>go(startFracOne);
+  app().querySelectorAll('[data-r]').forEach(el=>el.onclick=()=>{const box=document.getElementById('fr'+el.dataset.r);
+    if(box.style.display==='none'){box.innerHTML=foExplainHTML(s.res[+el.dataset.r].p.an);box.style.display='';}else box.style.display='none';});
+  if(isPB)toast('🎉 신기록!');
+}

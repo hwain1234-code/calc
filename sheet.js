@@ -2,8 +2,11 @@
    답안지 연습 — 책(WOD)과 같은 세트를 펜슬로 쓰고 끝에 자가채점
    - 유형·등급 시간(초/문제, S·A·B·C)은 교재 등급표 비례환산 (원래 앱의 값)
    - 시계는 숨기고 "끝"을 누른 뒤에만 보여줌. 칸마다 첫 획 시각을 기록해 문제별 시간을 계산
-   - 의존: concepts.js 의 CR/cpick, 메인 스크립트의 app/go/db/save/saveSession/fmt/toast/frac/dec
+   - 의존: 메인 스크립트의 app/go/db/save/saveSession/fmt/toast/frac/dec
    ===================================================================== */
+const CR=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+const cpick=a=>a[Math.floor(Math.random()*a.length)];
+const cshuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
 const sq=(text,answer)=>({text,answer});
 function sAdd2(){const a=CR(10,99),b=CR(10,99);return sq(`${a} + ${b} =`,a+b);}
 function sSub2(){let a=CR(10,99),b=CR(10,99);if(b>a)[a,b]=[b,a];return sq(`${a} − ${b} =`,a-b);}
