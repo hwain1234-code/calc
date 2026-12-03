@@ -9,7 +9,7 @@
    ===================================================================== */
 const FO_N=10;                 // 한 판 문제 수
 const FO_SEC=[7,10,12,15];     // 등급 기준(초/문제): 교재 분수비교 S·A·B·C
-const FO_M={dir:'방향만 보기',bm:'쉬운 수로 가르기',dev:'기준에서 벗어난 양',diff:'차이 빼서 비교',one:'1에서 빠지는 양',int:'정수 부분 떼기',rate:'증가율 비교',cross:'곱해서 비교(예전)'};
+const FO_M={dir:'방향만 보기',bm:'쉬운 수로 가르기',dev:'기준에서 벗어난 양',diff:'차이 빼서 비교',one:'빈 부분 비교(1 기준)',int:'정수 부분 떼기',rate:'증가율 비교',cross:'곱해서 비교(예전)'};
 const FO_BUCKETS=['<1%','1~3%','3~5%','5~10%','10%+'];
 const foBucket=g=>g<1?'<1%':g<3?'1~3%':g<5?'3~5%':g<10?'5~10%':'10%+';
 
@@ -25,6 +25,7 @@ const foFt=(n,d)=>`${n}/${d}`;
 const foPv=v=>v<1?dec((v*100).toFixed(1).replace(/\.0$/,''))+'%':dec(v.toFixed(2).replace(/0$/,'').replace(/\.0$/,''));
 const foSgP=r=>(r>=0?'+':'−')+dec((Math.abs(r)*100).toFixed(1).replace(/\.0$/,''))+'%';
 const foSym=s=>s==='>'?'&gt;':'&lt;';
+const foGrow=(g,times)=>times?`약 ${dec((g+1)>=10?(g+1).toFixed(0):(g+1).toFixed(1))}배`:`약 ${dec(g*100>=10?(g*100).toFixed(0):(g*100).toFixed(1))}%↑`; // 커진 정도: 2배 넘으면 '몇 배', 아니면 '%↑'
 const foJ=(w,a,b)=>{const ch=w.charCodeAt(w.length-1);return w+((ch>=0xAC00&&ch<=0xD7A3&&(ch-0xAC00)%28)?a:b);}; // 받침에 맞는 조사
 
 /* ---------- 쉬운 수(기준값) 목록: 값, 표시, 분모에 하는 계산, 계산 부담 ---------- */
@@ -98,24 +99,24 @@ function foBmCompare(n1,d1,n2,d2,lab1,lab2){
 }
 /* 두 분수(보통 작은 수)끼리의 비교: 방향 → 쉬운 수 → 기준에서 벗어난 양 → 배수 비교 중 가장 싼 것. bigger: 1 또는 2
    곱해서 비교는 쓰지 않는다. 어느 것도 안 되면 null */
-function foInner(n1,d1,n2,d2,lab1,lab2,depth){
-  depth=depth||0;
+function foInner(n1,d1,n2,d2,lab1,lab2,depth,opt){
+  depth=depth||0;opt=opt||{};
   const C=[];
   const v1=n1/d1,v2=n2/d2;
   if(((n1>=n2&&d1<=d2)||(n1<=n2&&d1>=d2))&&v1!==v2){
     const big=v1>v2?1:2;
-    C.push({cost:0.1,bigger:big,lv:0,lines:[`${lab1} ${foFt(n1,d1)} vs ${lab2} ${foFt(n2,d2)}: 분자 ${n1} vs ${n2}, 분모 ${d1} vs ${d2} → 분자가 크고 분모가 작은 <b>${foJ(big===1?lab1:lab2,'이','가')} 큼</b>`]});
+    C.push({kind:'dom',cost:0.1,bigger:big,lv:0,lines:[`${lab1} ${foFt(n1,d1)} vs ${lab2} ${foFt(n2,d2)}: 분자 ${n1} vs ${n2}, 분모 ${d1} vs ${d2} → 분자가 크고 분모가 작은 <b>${foJ(big===1?lab1:lab2,'이','가')} 큼</b>`]});
   }
-  const bm=foBmCompare(n1,d1,n2,d2,lab1,lab2);if(bm)C.push(bm);
-  if(depth===0){const dv=foDevCompare(n1,d1,n2,d2,lab1,lab2);if(dv)C.push(dv);}
-  // 배수 비교: 분자·분모가 모두 큰 쪽이, 분자는 몇 배 · 분모는 몇 배 커졌나 (15% 넘게 차이 날 때만)
-  if(!((n1>=n2&&d1<=d2)||(n1<=n2&&d1>=d2))){
+  const bm=foBmCompare(n1,d1,n2,d2,lab1,lab2);if(bm){bm.kind='bm';C.push(bm);}
+  if(depth===0){const dv=foDevCompare(n1,d1,n2,d2,lab1,lab2);if(dv){dv.kind='dev';C.push(dv);}}
+  // 커진 정도 비교: 분자·분모가 모두 큰 쪽으로 갈 때 분자가 커진 정도 vs 분모가 커진 정도 (확실히 차이 날 때만)
+  if(opt.times&&!((n1>=n2&&d1<=d2)||(n1<=n2&&d1>=d2))){ // 빈 부분·나머지처럼 '얼마나 커졌나'가 자연스러운 비교에서만
     const B=n1>n2?1:2,[nb,db,ns,ds]=B===1?[n1,d1,n2,d2]:[n2,d2,n1,d1];
-    const rn=nb/ns,rd=db/ds;
-    if(Math.abs(Math.log(rn/rd))>=Math.log(1.15)){
-      const lb=B===1?lab1:lab2,ls=B===1?lab2:lab1,numMore=rn>rd;
-      const f=x=>dec(x>=10?x.toFixed(0):x.toFixed(1));
-      C.push({cost:2.2,bigger:numMore?B:3-B,lv:0,lines:[`${lab1} ${foFt(n1,d1)} vs ${lab2} ${foFt(n2,d2)}: ${lb} 쪽이 분자는 약 ${f(rn)}배(${ns}→${nb}), 분모는 약 ${f(rd)}배(${ds}→${db}) → ${numMore?'분자가':'분모가'} 더 많이 커서 <b>${foJ(numMore?lb:ls,'이','가')} 큼</b>`]});
+    const gN=nb/ns-1,gD=db/ds-1;
+    if(gN>0&&gD>0&&Math.abs(gN-gD)>=Math.max(0.25*Math.max(gN,gD),0.02)){
+      const lb=B===1?lab1:lab2,ls=B===1?lab2:lab1,numMore=gN>gD,tm=Math.max(gN,gD)>=1;
+      C.push({kind:'times',cost:2.0,bigger:numMore?B:3-B,lv:0,ns,nb,ds,db,gN,gD,tm,
+        lines:[`${ls} → ${lb}: 분자 ${ns}→${nb} (${foGrow(gN,tm)}), 분모 ${ds}→${db} (${foGrow(gD,tm)}) → ${numMore?'분자가':'분모가'} 더 많이 커져서 <b>${foJ(numMore?lb:ls,'이','가')} 큼</b>`]});
     }
   }
   if(!C.length)return null;
@@ -160,7 +161,7 @@ const foSubCost=s=>{const g=Math.max(foSigN(s.x2),foSigN(s.y2));return g<=1?0.1:
 const foSubLine=(s,x,y)=>s.approx?`${x}−${y} ≈ ${s.x2}−${s.y2} = ${s.v}`:`${x}−${y} = ${s.v}`;
 /* 뺄셈 두 번 + 작은 분수 비교로 끝나는 방법들(차이 빼기·증가율·1에서 빠지는 양·정수 떼기)의 공통 틀
    뺄셈은 앞 2자리 → 3자리 → 정확히 순서로, 어림한 값끼리도 충분히 벌어져 있고 결론이 맞을 때만 채택 */
-function foTwoSub(subs,mk,truthBig,lab1,lab2){
+function foTwoSub(subs,mk,truthBig,lab1,lab2,opt){
   let best=null;
   const ex=subs.map(([x,y])=>x-y),qT=mk(ex);
   const gT=Math.abs(qT.n1/qT.d1-qT.n2/qT.d2)/Math.min(qT.n1/qT.d1,qT.n2/qT.d2); // 정확한 값끼리의 벌어진 정도
@@ -173,7 +174,7 @@ function foTwoSub(subs,mk,truthBig,lab1,lab2){
     const err=S.reduce((e,s,i)=>e+Math.abs(s.v-ex[i])/ex[i],0); // 어림 뺄셈의 상대 오차 합
     if(used&&err>gT*0.5)continue;                               // 오차가 벌어진 정도의 절반을 넘으면 그 어림은 못 믿음
     const g=gT;
-    const inn=foInner(q.n1,q.d1,q.n2,q.d2,lab1,lab2);
+    const inn=foInner(q.n1,q.d1,q.n2,q.d2,lab1,lab2,0,opt);
     if(!inn||inn.bigger!==truthBig)continue;
     const cost=S.reduce((c,s)=>c+foSubCost(s),0)+inn.cost;
     if(!best||cost<best.cost)best={cost,S,q,inn,lv:Math.max(used?k:0,inn.lv||0),mg:inn.mg!=null?inn.mg:g*100};
@@ -225,20 +226,29 @@ function foSolve(a,b,c,d){
         steps:[`분자 증가: ${foSubLine(T2.S[0],p1,p2)} → ${p2}에 대해 ${foFt(T2.q.n1,p2)}`,`분모 증가: ${foSubLine(T2.S[1],q1,q2)} → ${q2}에 대해 ${foFt(T2.q.n2,q2)}`,...T2.inn.lines,
           `${numMore?'분자':'분모'}가 더 많이 늘었으니 ${bigS}이 ${numMore?'커짐':'작아짐'} → <b>${win}이 큼</b>`],
         short:`분자 +${foFt(T2.q.n1,p2)} vs 분모 +${foFt(T2.q.n2,q2)}`});}
-    // 5) 1에서 빠지는 양 (둘 다 1/2 ~ 1 사이)
+    // 5) 빈 부분 비교 (둘 다 1/2 ~ 1 사이): 1을 꽉 찬 상태로 보고 빈 부분(분모−분자)을 비교
     if(v1<1&&v2<1&&Math.min(v1,v2)>=0.5){
-      const T3=foTwoSub([[b,a],[d,c]],v=>({n1:v[0],d1:b,n2:v[1],d2:d}),(b-a)/b>(d-c)/d?1:2,'왼쪽 빠짐','오른쪽 빠짐');
-      if(T3){const leftMore=T3.inn.bigger===1;
+      const T3=foTwoSub([[b,a],[d,c]],v=>({n1:v[0],d1:b,n2:v[1],d2:d}),(b-a)/b>(d-c)/d?1:2,'왼쪽 빈 부분','오른쪽 빈 부분',{times:true});
+      if(T3){const leftMore=T3.inn.bigger===1,I=T3.inn,e1=T3.q.n1,e2=T3.q.n2;
+        let mid=I.lines;
+        if(I.kind==='dom'){ // 빈 부분은 작은데 분모는 크다
+          const [ew,el,dw,dl]=leftBig?[e1,e2,b,d]:[e2,e1,d,b];
+          mid=[`빈 부분은 ${win}이 ${ew<el?'더 작고':'같고'} (${ew} vs ${el}), 분모는 ${win}이 ${dw>dl?'더 큼':'같음'} (${dw} vs ${dl}) → ${win}이 덜 비어 있음`];
+        }else if(I.kind==='times'){ // 빈 부분도 커졌을 때: 빈 부분이 커진 정도 vs 분모가 커진 정도
+          const sb=e1>e2?'왼쪽':'오른쪽',ss=e1>e2?'오른쪽':'왼쪽';
+          mid=[`빈 부분이 작은 ${ss} → 큰 ${sb}: 빈 부분 ${I.ns}→${I.nb} (${foGrow(I.gN,I.tm)}), 분모 ${I.ds}→${I.db} (${foGrow(I.gD,I.tm)})`,
+            I.gN>I.gD?`빈 부분이 분모보다 더 많이 커졌으니 ${sb}이 더 비어 있음`:`분모가 빈 부분보다 더 많이 커졌으니 ${sb}이 오히려 덜 비어 있음`];
+        }
         M.push({k:'one',cost:T3.cost+0.3,ok:leftMore!==leftBig,lv:T3.lv,mg:T3.mg,
-          why:'두 분수 모두 1에 가까워요. 1에서 얼마나 빠지는지(분모−분자)를 보면 숫자가 작아집니다. 덜 빠지는 쪽이 큰 분수.',
-          steps:[`왼쪽: ${foSubLine(T3.S[0],b,a)} → 1에서 ${foFt(T3.q.n1,b)} 빠짐`,`오른쪽: ${foSubLine(T3.S[1],d,c)} → 1에서 ${foFt(T3.q.n2,d)} 빠짐`,...T3.inn.lines,`덜 빠지는 <b>${win}이 큼</b>`],
-          short:`빠지는 양 ${foFt(T3.q.n1,b)} vs ${foFt(T3.q.n2,d)}`});}
+          why:'두 분수 모두 1에 가까워요. 1을 꽉 찬 상태로 보고 빈 부분(분모−분자)이 얼마나 되는지 비교해요. 덜 비어 있는(더 꽉 찬) 쪽이 큰 분수.',
+          steps:[`왼쪽 ${foFt(a,b)}: 빈 부분 ${foSubLine(T3.S[0],b,a)} → ${foFt(e1,b)}`,`오른쪽 ${foFt(c,d)}: 빈 부분 ${foSubLine(T3.S[1],d,c)} → ${foFt(e2,d)}`,...mid,`덜 비어 있는(더 꽉 찬) <b>${win}이 큼</b>`],
+          short:`빈 부분 ${foFt(e1,b)} vs ${foFt(e2,d)}`});}
     }
     // 6) 정수 부분 떼기 (둘 다 1 넘고 정수 부분이 같을 때)
     const k1=Math.floor(v1),k2=Math.floor(v2);
     if(k1>=1&&k1===k2&&a!==k1*b&&c!==k1*d){
       const k=k1;
-      const T4=foTwoSub([[a,k*b],[c,k*d]],v=>({n1:v[0],d1:b,n2:v[1],d2:d}),(a-k*b)/b>(c-k*d)/d?1:2,'왼쪽 나머지','오른쪽 나머지');
+      const T4=foTwoSub([[a,k*b],[c,k*d]],v=>({n1:v[0],d1:b,n2:v[1],d2:d}),(a-k*b)/b>(c-k*d)/d?1:2,'왼쪽 나머지','오른쪽 나머지',{times:true});
       if(T4){const mc=k===1?0:(k===2?0.9:1.3)*(foSw(b)+foSw(d));
         M.push({k:'int',cost:mc+T4.cost+0.3,ok:(T4.inn.bigger===1)===leftBig,lv:T4.lv,mg:T4.mg,
           why:`둘 다 ${k}배는 넘어요. ${k}를 떼고 남은 부분끼리만 비교하면 숫자가 작아집니다.`,
