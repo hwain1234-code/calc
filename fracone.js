@@ -9,7 +9,7 @@
    ===================================================================== */
 const FO_N=10;                 // 한 판 문제 수
 const FO_SEC=[7,10,12,15];     // 등급 기준(초/문제): 교재 분수비교 S·A·B·C
-const FO_M={dir:'방향만 보기',bm:'쉬운 수로 가르기',diff:'차이 빼서 비교',one:'1에서 빠지는 양',int:'정수 부분 떼기',rate:'증가율 비교',cross:'곱해서 비교'};
+const FO_M={dir:'방향만 보기',bm:'쉬운 수로 가르기',dev:'기준에서 벗어난 양',diff:'차이 빼서 비교',one:'1에서 빠지는 양',int:'정수 부분 떼기',rate:'증가율 비교',cross:'곱해서 비교(예전)'};
 const FO_BUCKETS=['<1%','1~3%','3~5%','5~10%','10%+'];
 const foBucket=g=>g<1?'<1%':g<3?'1~3%':g<5?'3~5%':g<10?'5~10%':'10%+';
 
@@ -35,6 +35,7 @@ const FO_BMK=(()=>{const L=[];const add=(v,label,op,rc)=>L.push({v,label,op,rc})
   add(1/4,'1/4',{t:'div',k:4},1.3);add(3/4,'3/4',{t:'divmul',k:4,m:3},1.7);
   add(1/3,'1/3',{t:'div',k:3},1.4);add(2/3,'2/3',{t:'divmul',k:3,m:2},1.8);
   [5,15,35,45,55,65,85,95].forEach(q=>add(q/100,`${q}%`,{t:'mul',m:q/100},2.0));
+  add(0.01,'1%',{t:'mul',m:0.01},1.0);[2,3,4].forEach(q=>add(q/100,`${q}%`,{t:'mul',m:q/100},1.4)); // 벗어난 양처럼 작은 비율 비교용
   for(let k=11;k<=19;k++){if(k===15)continue;add(k/10,String(k/10),{t:'mul',m:k/10},1.5);}
   add(1.5,'1.5',{t:'mul',m:1.5},1.4);add(1.25,'1.25',{t:'mul',m:1.25},1.6);
   for(let m=2;m<=20;m++){add(m,String(m),{t:'mul',m},m===2?0.9:m<=9?1.3:1.5);if(m<=10)add(m+0.5,String(m+0.5),{t:'mul',m:m+0.5},1.6);}
@@ -95,8 +96,10 @@ function foBmCompare(n1,d1,n2,d2,lab1,lab2){
   best.mg=Math.min(best.f1.eq?99:best.f1.mg,best.f2.eq?99:best.f2.mg);
   return best;
 }
-/* 두 분수(보통 작은 수)끼리의 비교: 방향 → 쉬운 수 → 곱셈 중 가장 싼 것. bigger: 1 또는 2 */
-function foInner(n1,d1,n2,d2,lab1,lab2){
+/* 두 분수(보통 작은 수)끼리의 비교: 방향 → 쉬운 수 → 기준에서 벗어난 양 → 배수 비교 중 가장 싼 것. bigger: 1 또는 2
+   곱해서 비교는 쓰지 않는다. 어느 것도 안 되면 null */
+function foInner(n1,d1,n2,d2,lab1,lab2,depth){
+  depth=depth||0;
   const C=[];
   const v1=n1/d1,v2=n2/d2;
   if(((n1>=n2&&d1<=d2)||(n1<=n2&&d1>=d2))&&v1!==v2){
@@ -104,10 +107,45 @@ function foInner(n1,d1,n2,d2,lab1,lab2){
     C.push({cost:0.1,bigger:big,lv:0,lines:[`${lab1} ${foFt(n1,d1)} vs ${lab2} ${foFt(n2,d2)}: 분자 ${n1} vs ${n2}, 분모 ${d1} vs ${d2} → 분자가 크고 분모가 작은 <b>${foJ(big===1?lab1:lab2,'이','가')} 큼</b>`]});
   }
   const bm=foBmCompare(n1,d1,n2,d2,lab1,lab2);if(bm)C.push(bm);
-  C.push({cost:foMulC(n1,d2)+foMulC(n2,d1),bigger:n1*d2>n2*d1?1:2,lv:0,
-    lines:[`${lab1} vs ${lab2}: ${n1}×${d2} = ${foBig(n1*d2)} vs ${n2}×${d1} = ${foBig(n2*d1)} → <b>${foJ(n1*d2>n2*d1?lab1:lab2,'이','가')} 큼</b>`]});
+  if(depth===0){const dv=foDevCompare(n1,d1,n2,d2,lab1,lab2);if(dv)C.push(dv);}
+  // 배수 비교: 분자·분모가 모두 큰 쪽이, 분자는 몇 배 · 분모는 몇 배 커졌나 (15% 넘게 차이 날 때만)
+  if(!((n1>=n2&&d1<=d2)||(n1<=n2&&d1>=d2))){
+    const B=n1>n2?1:2,[nb,db,ns,ds]=B===1?[n1,d1,n2,d2]:[n2,d2,n1,d1];
+    const rn=nb/ns,rd=db/ds;
+    if(Math.abs(Math.log(rn/rd))>=Math.log(1.15)){
+      const lb=B===1?lab1:lab2,ls=B===1?lab2:lab1,numMore=rn>rd;
+      const f=x=>dec(x>=10?x.toFixed(0):x.toFixed(1));
+      C.push({cost:2.2,bigger:numMore?B:3-B,lv:0,lines:[`${lab1} ${foFt(n1,d1)} vs ${lab2} ${foFt(n2,d2)}: ${lb} 쪽이 분자는 약 ${f(rn)}배(${ns}→${nb}), 분모는 약 ${f(rd)}배(${ds}→${db}) → ${numMore?'분자가':'분모가'} 더 많이 커서 <b>${foJ(numMore?lb:ls,'이','가')} 큼</b>`]});
+    }
+  }
+  if(!C.length)return null;
   C.sort((x,y)=>x.cost-y.cost);
   return C[0];
+}
+/* 기준에서 벗어난 양: 두 분수가 쉬운 수 r의 같은 쪽 가까이에 있으면, r에서 얼마나 모자라는지(넘치는지)만 비교.
+   예) 33/67 vs 47/102: 1/2에서 33/67은 0.5 모자람(0.5/67), 47/102는 4 모자람(4/102) → 덜 모자란 33/67이 큼 */
+function foDevCompare(n1,d1,n2,d2,lab1,lab2){
+  let best=null;const v1=n1/d1,v2=n2/d2;
+  for(const b of FO_BMK){
+    if(b.op.t==='one'||b.v<0.1)continue;               // 1 기준은 '1에서 빠지는 양'에서 따로 다룸
+    const s1=v1-b.v,s2=v2-b.v;if(s1*s2<=0)continue;     // 둘 다 기준의 같은 쪽
+    if(Math.max(Math.abs(s1),Math.abs(s2))/b.v>0.2)continue; // 둘 다 기준 가까이(20% 이내)
+    const x1=foR1(d1*b.v),x2=foR1(d2*b.v);               // 기준만큼의 분자(소수 한 자리)
+    const E1=foR1(Math.abs(n1-x1)),E2=foR1(Math.abs(n2-x2));if(!(E1>0&&E2>0))continue;
+    if((E1/d1>E2/d2)!==(Math.abs(s1)>Math.abs(s2)))continue; // 반올림으로 뒤집히면 제외
+    const below=s1<0,word=below?'모자람':'넘침';
+    const inn=foInner(E1,d1,E2,d2,`${lab1} ${word}`,`${lab2} ${word}`,1);if(!inn)continue;
+    const dev1Big=inn.bigger===1,bigger=below?(dev1Big?2:1):(dev1Big?1:2);
+    const cost=b.rc*(foSw(d1)+foSw(d2))+0.3+inn.cost+0.4;
+    if(!best||cost<best.cost)best={cost,bigger,b,below,word,x1,x2,E1,E2,inn};
+  }
+  if(!best)return null;
+  const {b,below,word}=best;
+  const L=(n,d,x,E,lab)=>`${lab} ${foFt(n,d)}: ${foOpExpr(d,b.op)} ${foEq(d*b.v)} ${foN(x)} → ${below?`${foN(x)}−${n}`:`${n}−${foN(x)}`} = ${foN(E)} ${word} → ${foFt(foN(E),d)}`;
+  best.lines=[L(n1,d1,best.x1,best.E1,lab1),L(n2,d2,best.x2,best.E2,lab2),...best.inn.lines,
+    `${b.label}에서 ${below?'덜 모자란':'더 넘치는'} <b>${foJ(best.bigger===1?lab1:lab2,'이','가')} 큼</b>`];
+  best.lv=0;best.mg=null;best.why=`두 분수 모두 쉬운 수 <b>${b.label}</b> 바로 ${below?'아래':'위'}에 있어요. ${b.label}에서 얼마나 ${below?'모자라는지':'넘치는지'}만 비교하면 숫자가 아주 작아져요. ${below?'덜 모자란':'더 넘치는'} 쪽이 큰 분수.`;
+  return best;
 }
 /* 어림 뺄셈: 큰 수 기준 앞 k자리 단위로 둘 다 반올림해서 뺀다 */
 function foSubFit(x,y,k){
@@ -136,7 +174,7 @@ function foTwoSub(subs,mk,truthBig,lab1,lab2){
     if(used&&err>gT*0.5)continue;                               // 오차가 벌어진 정도의 절반을 넘으면 그 어림은 못 믿음
     const g=gT;
     const inn=foInner(q.n1,q.d1,q.n2,q.d2,lab1,lab2);
-    if(inn.bigger!==truthBig)continue;
+    if(!inn||inn.bigger!==truthBig)continue;
     const cost=S.reduce((c,s)=>c+foSubCost(s),0)+inn.cost;
     if(!best||cost<best.cost)best={cost,S,q,inn,lv:Math.max(used?k:0,inn.lv||0),mg:inn.mg!=null?inn.mg:g*100};
   }
@@ -164,6 +202,10 @@ function foSolve(a,b,c,d){
     why:`두 분수가 쉬운 수 <b>${bm.b.label}</b> 기준으로 위아래로 갈려요. 분모에 ${foOpName(bm.b.op)}만 해서 분자와 비교하면 끝.`,
     steps:[...bm.lines,`${bm.b.label} 기준으로 비교하면 → <b>${win}이 큼</b>`],
     short:`기준 ${bm.b.label}: ${foOpName(bm.b.op)} 두 번`});
+  // 2-1) 기준에서 벗어난 양
+  const dv=foDevCompare(a,b,c,d,'왼쪽','오른쪽');
+  if(dv)M.push({k:'dev',cost:dv.cost,ok:(dv.bigger===1)===leftBig,lv:0,why:dv.why,steps:dv.lines,
+    short:`${dv.b.label}에서 ${dv.word}: ${foFt(foN(dv.E1),b)} vs ${foFt(foN(dv.E2),d)}`});
   if(!isDir){
     const [p1,q1,p2,q2,bigS,smallS]=a>c?[a,b,c,d,'왼쪽','오른쪽']:[c,d,a,b,'오른쪽','왼쪽'];
     const dn=p1-p2,dd=q1-q2;
@@ -204,16 +246,12 @@ function foSolve(a,b,c,d){
           short:`${k}를 떼고 ${foFt(T4.q.n1,b)} vs ${foFt(T4.q.n2,d)}`});}
     }
   }
-  // 7) 곱해서 비교 (항상 가능, 가장 확실하지만 계산이 많음)
-  M.push({k:'cross',cost:foMulC(a,d)+foMulC(c,b),ok:(a*d>c*b)===leftBig,lv:0,
-    why:'쉬운 기준도 없고 두 값이 아주 가까워서, 확실히 하려면 엇갈려 곱해야 해요. 실전에서는 시간이 많이 드는 문제라 다른 문제부터 푸는 것도 방법입니다.',
-    steps:[`왼쪽 분자 × 오른쪽 분모: ${a}×${d} = ${foBig(a*d)}`,`오른쪽 분자 × 왼쪽 분모: ${c}×${b} = ${foBig(c*b)}`,`${a*d>c*b?'왼쪽':'오른쪽'} 곱이 더 큼 → <b>${win}이 큼</b>`],
-    short:`${foBig(a*d)} vs ${foBig(c*b)}`});
   const ms=M.filter(m=>m.ok).sort((x,y)=>x.cost-y.cost);
   return {methods:ms,best:ms[0],gap,bucket:foBucket(gap),win,lose,sym,v1,v2};
 }
 const foCostLabel=c=>c<=0.5?'계산 없음':c<=3?'계산 적음':c<=5?'계산 보통':'계산 많음';
 function foExplainHTML(an){
+  if(!an||!an.best)return `<div class="fo-exp"><div class="fo-why">이 문제는 두 값이 너무 가까워서 어림으로 가르기 어려운 문제예요. 실전이라면 넘기고 나중에 보는 게 낫습니다.</div></div>`;
   const m=an.best,alts=an.methods.slice(1,4);
   return `<div class="fo-exp">
     <div class="fo-vals">왼쪽 ≈ ${foPv(an.v1)} · 오른쪽 ≈ ${foPv(an.v2)} · 차이 ${dec(an.gap.toFixed(1))}%</div>
@@ -222,7 +260,7 @@ function foExplainHTML(an){
     <ol class="fo-steps">${m.steps.map(s=>`<li>${s}</li>`).join('')}</ol>
     <div class="fo-con">답: 왼쪽 <b>${foSym(an.sym)}</b> 오른쪽</div>
     ${m.lv>=1?`<div class="fo-tip">💡 앞 ${m.lv}자리 어림이면 충분해요. 비교하는 값이 약 ${dec(m.mg<10?m.mg.toFixed(1):m.mg.toFixed(0))}% 벌어져 있어서 어림 오차로는 뒤집히지 않아요. 단, 분자는 올리고 분모는 내리는 식으로 반대로 반올림하면 오차가 겹쳐요.</div>`
-      :(m.k!=='dir'&&m.k!=='cross'&&an.gap<3?`<div class="fo-tip">💡 비교하는 값이 아주 가까워서 어림하면 뒤집힐 수 있어요. 이 문제는 그대로 계산했어요.</div>`:'')}
+      :(m.k!=='dir'&&an.gap<3?`<div class="fo-tip">💡 비교하는 값이 아주 가까워서 어림하면 뒤집힐 수 있어요. 이 문제는 그대로 계산했어요.</div>`:'')}
     ${alts.length?`<details class="fo-alt"><summary>다른 방법 ${alts.length}개 보기</summary>${alts.map(x=>`<div class="fo-alti"><b>${FO_M[x.k]}</b> <span class="fo-ez">${foCostLabel(x.cost)}</span><br>${x.short}</div>`).join('')}</details>`:''}
   </div>`;
 }
@@ -284,7 +322,7 @@ function screenFracOne(){
     <div class="sec-title">두 값 차이별 첫 시도 정답률</div>
     <div class="card">${brows.map(k=>bar(k,f.bucket[k])).join('')}</div>
     ${recent.length?`<div class="sec-title">최근 틀린 문제 · 눌러서 풀이 보기</div>
-      <div class="card">${recent.map((w,i)=>`<div class="fo-item" data-w="${i}"><span>${w.a}/${w.b} ? ${w.c}/${w.d}</span><span class="muted" style="padding:0">${FO_M[(foSolve(w.a,w.b,w.c,w.d)||{best:{k:'cross'}}).best.k]}</span></div><div class="fo-more" id="fw${i}" style="display:none"></div>`).join('')}</div>`:''}
+      <div class="card">${recent.map((w,i)=>`<div class="fo-item" data-w="${i}"><span>${w.a}/${w.b} ? ${w.c}/${w.d}</span><span class="muted" style="padding:0">${(()=>{const an=foSolve(w.a,w.b,w.c,w.d);return an&&an.best?FO_M[an.best.k]:'어림 어려움';})()}</span></div><div class="fo-more" id="fw${i}" style="display:none"></div>`).join('')}</div>`:''}
     <button class="btn center" id="clr" style="margin-top:10px;font-size:13px;color:var(--sub)">통계 초기화</button>`
     :`<div class="card" style="font-size:14px;line-height:1.7">
       <b>이렇게 진행돼요</b><br>
